@@ -14,6 +14,7 @@ failsafe:
 
 ipmi:
   min_command_interval_ms: 250
+  # vendor: "dell"   # optional; default: auto-detect from the BMC
 
 sensors:
   hwmon:

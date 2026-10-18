@@ -36,7 +36,8 @@ type FailsafeConfig struct {
 }
 
 type IPMIConfig struct {
-	MinCommandIntervalMS int `yaml:"min_command_interval_ms"`
+	MinCommandIntervalMS int    `yaml:"min_command_interval_ms"`
+	Vendor               string `yaml:"vendor"`
 }
 
 type SensorsConfig struct {

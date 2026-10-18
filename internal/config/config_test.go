@@ -108,3 +108,27 @@ func TestConfigExample_LoadsAndValidates(t *testing.T) {
 		t.Fatalf("config.yaml.example failed Validate(): %v", err)
 	}
 }
+
+func TestLoad_IPMIVendor(t *testing.T) {
+	cases := map[string]string{
+		"override": "ipmi:\n  vendor: \"dell\"\n",
+		"absent":   "ipmi:\n  min_command_interval_ms: 250\n",
+	}
+	want := map[string]string{"override": "dell", "absent": ""}
+
+	for name, yamlContent := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(yamlContent), 0o644); err != nil {
+				t.Fatalf("failed to write temp config: %v", err)
+			}
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load returned error: %v", err)
+			}
+			if cfg.IPMI.Vendor != want[name] {
+				t.Errorf("Vendor = %q, want %q", cfg.IPMI.Vendor, want[name])
+			}
+		})
+	}
+}
