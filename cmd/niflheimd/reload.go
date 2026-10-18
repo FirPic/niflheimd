@@ -26,9 +26,6 @@ func loadReload(path string, running *config.Config) (*config.Config, []string, 
 	if err := next.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("invalid configuration: %w", err)
 	}
-	if err := checkSupported(next); err != nil {
-		return nil, nil, err
-	}
 	return next, config.RestartKeys(running, next), nil
 }
 

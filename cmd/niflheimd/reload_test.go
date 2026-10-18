@@ -95,9 +95,8 @@ func TestLoadReload_Invalid(t *testing.T) {
 	current := loadCurrent(t, path)
 
 	bad := map[string]string{
-		"syntax":      "system: [unclosed",
-		"validation":  strings.Replace(yamlConfig(5, 20, ""), "hard_limit_celsius: 80", "hard_limit_celsius: 10", 1),
-		"unsupported": yamlConfig(5, 20, "  local_disks:\n    poll_seconds: 5\n    curve: \"cpu\"\n    devices:\n      - path: \"/dev/sda\"\n        type: \"auto\"\n"),
+		"syntax":     "system: [unclosed",
+		"validation": strings.Replace(yamlConfig(5, 20, ""), "hard_limit_celsius: 80", "hard_limit_celsius: 10", 1),
 	}
 	for name, content := range bad {
 		writeConfig(t, path, content)

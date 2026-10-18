@@ -3,6 +3,7 @@ package disk
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"time"
@@ -72,8 +73,7 @@ func (s *Sensor) Activity() Activity {
 
 // Poll returns the disk temperature. The first poll always reads it; later
 // polls read it only while the disk was active within IdleAfter (zero means
-// always read), and
-// otherwise return the last value.
+// always read), and otherwise return the last value.
 func (s *Sensor) Poll(_ context.Context) (int, error) {
 	now := s.cfg.Now()
 	st, err := readStat(s.statPath)
@@ -87,6 +87,8 @@ func (s *Sensor) Poll(_ context.Context) (int, error) {
 	if err := s.observe(st, now); err != nil {
 		return 0, fmt.Errorf("disk %s: %w", s.cfg.Name, err)
 	}
+	slog.Debug("disk activity", "disk", s.cfg.Name, "read_iops", s.activity.ReadIOPS, "write_iops", s.activity.WriteIOPS,
+		"read_bytes_per_sec", s.activity.ReadBytesPerSec, "write_bytes_per_sec", s.activity.WriteBytesPerSec)
 	if s.haveValue && s.cfg.IdleAfter > 0 && now.Sub(s.lastActive) >= s.cfg.IdleAfter {
 		return s.value, nil
 	}

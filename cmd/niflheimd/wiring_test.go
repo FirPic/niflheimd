@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,29 +20,6 @@ func hwmonConfig(chip string) *config.Config {
 			{Name: "cpu_package", Chip: chip, PollSeconds: 2, MovingAverageWindow: 5, Curve: "cpu"},
 		}},
 		Curves: config.CurvesConfig{"cpu": {HardLimitCelsius: 80, Steps: map[int]int{40: 20}}},
-	}
-}
-
-func TestCheckSupported_HwmonOnlyOK(t *testing.T) {
-	if err := checkSupported(hwmonConfig("coretemp")); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
-func TestCheckSupported_RejectsDisks(t *testing.T) {
-	cfg := hwmonConfig("coretemp")
-	cfg.Sensors.LocalDisks.Devices = []config.DiskDeviceConfig{{Path: "/dev/sda", Type: "auto"}}
-	err := checkSupported(cfg)
-	if err == nil || !strings.Contains(err.Error(), "local_disks") {
-		t.Errorf("err = %v, want an error naming local_disks", err)
-	}
-}
-
-func TestCheckSupported_AllowsExhaust(t *testing.T) {
-	cfg := hwmonConfig("coretemp")
-	cfg.Sensors.ChassisExhaust.SensorName = "Exhaust Temp"
-	if err := checkSupported(cfg); err != nil {
-		t.Errorf("unexpected error: %v", err)
 	}
 }
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/FirPic/niflheimd/internal/config"
@@ -12,15 +11,6 @@ import (
 	"github.com/FirPic/niflheimd/internal/sensor/hwmon"
 	"github.com/FirPic/niflheimd/internal/sensor/ipmi"
 )
-
-// checkSupported refuses configurations that rely on sensors not implemented
-// yet: silently ignoring a safety sensor would be worse than not starting.
-func checkSupported(cfg *config.Config) error {
-	if len(cfg.Sensors.LocalDisks.Devices) > 0 {
-		return fmt.Errorf("sensors.local_disks is not supported yet; remove it from the configuration")
-	}
-	return nil
-}
 
 func buildDeps(ctx context.Context, cfg *config.Config, hwmonRoot string, bus ipmibus.Commander, fan fanctl.FanController) (daemon.Deps, error) {
 	specs := make([]daemon.SensorSpec, 0, len(cfg.Sensors.Hwmon))
@@ -41,6 +31,12 @@ func buildDeps(ctx context.Context, cfg *config.Config, hwmonRoot string, bus ip
 		return daemon.Deps{}, err
 	}
 	specs = append(specs, exhaust...)
+
+	disks, err := diskSpecs(cfg.Sensors.LocalDisks, sysRoot, devRoot)
+	if err != nil {
+		return daemon.Deps{}, err
+	}
+	specs = append(specs, disks...)
 
 	return daemon.Deps{
 		Fan:           fan,

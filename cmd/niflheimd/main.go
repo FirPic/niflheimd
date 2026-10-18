@@ -25,6 +25,8 @@ const (
 	defaultConfigPath = "/etc/niflheimd/config.yaml"
 	lockPath          = "/run/niflheimd/niflheimd.lock"
 	hwmonRoot         = "/sys/class/hwmon"
+	sysRoot           = "/sys"
+	devRoot           = "/"
 	ipmiDevice        = "/dev/ipmi0"
 )
 
@@ -79,9 +81,6 @@ func serve(configPath string) error {
 	}
 	if _, err := logger.InitLogger(cfg.System.LogLevel, cfg.System.LogFile); err != nil {
 		return fmt.Errorf("init logger: %w", err)
-	}
-	if err := checkSupported(cfg); err != nil {
-		return err
 	}
 
 	lock, err := daemon.AcquireLock(lockPath)

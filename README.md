@@ -34,7 +34,8 @@ BMC.
 - **Local IPMI only.** Talks to `/dev/ipmi0` directly. No `ipmitool`, no
   vendor utility, no network access.
 - **Several temperature sources.** CPU and board sensors through hwmon,
-  disks through SMART, chassis exhaust through an IPMI sensor.
+  disks through the kernel's `drivetemp` module, chassis exhaust through an
+  IPMI sensor.
 - **One curve per source.** Each curve maps temperatures to a fan speed and
   has its own hard limit. The highest resulting speed wins.
 - **No flapping.** Moving averages and asymmetric hysteresis keep the fans
@@ -49,7 +50,7 @@ BMC.
 
 ```
  hwmon sensors ─┐
- disks (SMART) ─┼─► aggregator ─► control loop ─► IPMI bus ─► BMC
+ disks (sysfs) ─┼─► aggregator ─► control loop ─► IPMI bus ─► BMC
  IPMI exhaust ──┘   (hard limits,   (curves, max,   (one queue,
                      dead sensors)   hysteresis)     fail-safe first)
 ```
@@ -74,6 +75,20 @@ command can leave the fans misconfigured. On a vendor it does not know, the
 daemon refuses to start and never sends a fan command.
 
 Linux only.
+
+### Disks
+
+Disk temperatures come from the kernel's `drivetemp` module (`modprobe
+drivetemp`). Each disk is detected automatically, or you can declare its type
+under `sensors.local_disks.devices`. To avoid waking sleeping disks, the daemon
+reads a disk's temperature only while the disk is in use (judged from the
+kernel's I/O counters, which never touch the disk) and keeps the last value
+after `idle_after_seconds` without I/O. A disk is read once at startup.
+
+Disks behind a RAID controller (for example a PERC virtual disk) hide the
+physical drives: their temperature cannot be read and they are skipped, or
+rejected if you listed them explicitly. Put the controller in HBA mode to
+monitor them.
 
 ## Installation
 

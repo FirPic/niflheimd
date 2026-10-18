@@ -23,11 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   example configuration embedded in the binary.
 - `niflheimd restore` subcommand (replaces the separate restore executable).
 - Chassis exhaust temperature read from the BMC's SDR over IPMI.
+- Disk temperatures through the kernel's `drivetemp` module, with automatic
+  detection per disk, idle-aware reads that avoid waking sleeping disks, and
+  per-disk IOPS and throughput counters.
 
 ### Changed
 - `install.sh` is replaced by `niflheimd install`.
 - The daemon no longer shells out to `ipmitool`, `smartctl` or `sensors`.
 
 ### Known limitations
-- Disk sensors are not implemented yet: the daemon refuses to start if
-  `local_disks` is configured.
+- Disks behind a RAID controller cannot be read; NVMe drives are not
+  supported yet.
+- The IOPS and throughput figures are only logged at debug level for now.
