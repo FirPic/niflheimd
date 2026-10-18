@@ -102,3 +102,31 @@ func TestArbiter_CalculatePWM(t *testing.T) {
 		}
 	})
 }
+
+func reloadCurves() config.CurvesConfig {
+	return config.CurvesConfig{"cpu": {Steps: map[int]int{40: 20, 70: 60}}}
+}
+
+func TestArbiter_ReconfigureKeepsLastPWM(t *testing.T) {
+	arb := NewArbiter(reloadCurves(), 4)
+	if pwm, err := arb.CalculatePWM(map[string]int{"cpu": 70}); err != nil || pwm != 60 {
+		t.Fatalf("CalculatePWM = %d, %v; want 60, nil", pwm, err)
+	}
+
+	arb.Reconfigure(reloadCurves(), 20)
+
+	pwm, err := arb.CalculatePWM(map[string]int{"cpu": 65})
+	if err != nil || pwm != 60 {
+		t.Errorf("CalculatePWM = %d, %v; want 60 (last PWM kept, drop is within the new hysteresis of 20)", pwm, err)
+	}
+}
+
+func TestArbiter_ReconfigureChangesCurves(t *testing.T) {
+	arb := NewArbiter(reloadCurves(), 4)
+	arb.Reconfigure(config.CurvesConfig{"cpu": {Steps: map[int]int{40: 80}}}, 4)
+
+	pwm, err := arb.CalculatePWM(map[string]int{"cpu": 50})
+	if err != nil || pwm != 80 {
+		t.Errorf("CalculatePWM = %d, %v; want 80 from the new curve", pwm, err)
+	}
+}

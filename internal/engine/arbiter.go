@@ -77,3 +77,11 @@ func (a *Arbiter) applyAsymmetricHysteresis(currentPWM, newPWM int) int {
 		"current", currentPWM, "new", newPWM, "hysteresis", a.hysteresis)
 	return currentPWM
 }
+
+// Reconfigure replaces the curves and hysteresis while keeping the last
+// applied PWM, so a reload does not cause a jump. Like CalculatePWM it must
+// be called from the goroutine that owns the Arbiter.
+func (a *Arbiter) Reconfigure(curves config.CurvesConfig, hysteresisPercent int) {
+	a.curves = curves
+	a.hysteresis = hysteresisPercent
+}

@@ -219,3 +219,19 @@ func TestBus_DoAfterClose(t *testing.T) {
 		t.Errorf("err = %v, want ErrClosed", err)
 	}
 }
+
+func TestBus_SetMinInterval(t *testing.T) {
+	ft := newFakeTransport()
+	b := New(ft, 0)
+	defer b.Close()
+
+	b.SetMinInterval(50 * time.Millisecond)
+	for i := 0; i < 2; i++ {
+		if _, err := b.Do(context.Background(), Normal, Request{}); err != nil {
+			t.Fatalf("Do: %v", err)
+		}
+	}
+	if gap := ft.times[1].Sub(ft.times[0]); gap < 50*time.Millisecond {
+		t.Errorf("gap = %v, want >= 50ms after SetMinInterval", gap)
+	}
+}

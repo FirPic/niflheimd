@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -63,7 +64,7 @@ type pending struct {
 // Bus owns the transport and sends one request at a time.
 type Bus struct {
 	transport   Transport
-	minInterval time.Duration
+	minInterval atomic.Int64 // time.Duration
 
 	mu     sync.Mutex
 	cond   *sync.Cond
@@ -75,10 +76,17 @@ type Bus struct {
 
 // New starts the worker; call Close to stop it.
 func New(t Transport, minInterval time.Duration) *Bus {
-	b := &Bus{transport: t, minInterval: minInterval, done: make(chan struct{})}
+	b := &Bus{transport: t, done: make(chan struct{})}
+	b.SetMinInterval(minInterval)
 	b.cond = sync.NewCond(&b.mu)
 	go b.run()
 	return b
+}
+
+// SetMinInterval changes the minimum delay between commands; it applies from
+// the next request.
+func (b *Bus) SetMinInterval(d time.Duration) {
+	b.minInterval.Store(int64(d))
 }
 
 // Do queues req and waits for its reply.
@@ -174,7 +182,7 @@ func (b *Bus) run() {
 }
 
 func (b *Bus) waitInterval(ctx context.Context, last time.Time) error {
-	wait := b.minInterval - time.Since(last)
+	wait := time.Duration(b.minInterval.Load()) - time.Since(last)
 	if wait <= 0 {
 		return nil
 	}

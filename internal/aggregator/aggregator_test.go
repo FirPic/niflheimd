@@ -292,3 +292,30 @@ func TestAggregator_ConcurrentIngestAndSnapshot(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestAggregator_SetHardLimits(t *testing.T) {
+	agg := New()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	readings := make(chan sensor.Reading)
+	emergency := make(chan EmergencyReason, 4)
+	go agg.Run(ctx, readings, []string{"cpu_package"}, map[string]int{"cpu": 80}, time.Second, 10*time.Millisecond, emergency)
+
+	readings <- sensor.Reading{SensorName: "cpu_package", CurveName: "cpu", Value: 75, Timestamp: time.Now()}
+	select {
+	case e := <-emergency:
+		t.Fatalf("unexpected emergency below the limit: %+v", e)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	agg.SetHardLimits(map[string]int{"cpu": 70})
+	readings <- sensor.Reading{SensorName: "cpu_package", CurveName: "cpu", Value: 75, Timestamp: time.Now()}
+	select {
+	case e := <-emergency:
+		if e.Kind != "hard_limit" {
+			t.Errorf("Kind = %q, want hard_limit", e.Kind)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected a hard_limit emergency after lowering the limit")
+	}
+}

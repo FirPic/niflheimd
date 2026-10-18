@@ -19,8 +19,9 @@ type State struct {
 // Aggregator owns all sensor state; Ingest and Snapshot are safe for
 // concurrent use.
 type Aggregator struct {
-	mu    sync.RWMutex
-	state map[string]State
+	mu     sync.RWMutex
+	state  map[string]State
+	limits map[string]int
 }
 
 // New creates an empty Aggregator.
@@ -33,6 +34,21 @@ func (a *Aggregator) Ingest(r sensor.Reading) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.state[r.SensorName] = State{Value: r.Value, CurveName: r.CurveName, Timestamp: r.Timestamp}
+}
+
+// SetHardLimits replaces the hard limit per curve; the next reading is
+// checked against it.
+func (a *Aggregator) SetHardLimits(byCurve map[string]int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.limits = byCurve
+}
+
+func (a *Aggregator) hardLimit(curve string) (int, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	limit, ok := a.limits[curve]
+	return limit, ok
 }
 
 // Snapshot returns an independent copy of the current state.
@@ -67,6 +83,7 @@ func (a *Aggregator) Run(
 	checkInterval time.Duration,
 	emergency chan<- EmergencyReason,
 ) {
+	a.SetHardLimits(hardLimitByCurve)
 	lastSeen := newLastSeenTracker(sensorNames)
 	ticker := time.NewTicker(checkInterval)
 	defer ticker.Stop()
@@ -77,7 +94,7 @@ func (a *Aggregator) Run(
 			if !ok {
 				return
 			}
-			a.handleReading(r, lastSeen, hardLimitByCurve, emergency)
+			a.handleReading(r, lastSeen, emergency)
 		case now := <-ticker.C:
 			checkDeadSensors(now, lastSeen, watchdogTimeout, emergency)
 		case <-ctx.Done():
@@ -95,11 +112,11 @@ func newLastSeenTracker(sensorNames []string) map[string]time.Time {
 	return tracker
 }
 
-func (a *Aggregator) handleReading(r sensor.Reading, lastSeen map[string]time.Time, hardLimitByCurve map[string]int, emergency chan<- EmergencyReason) {
+func (a *Aggregator) handleReading(r sensor.Reading, lastSeen map[string]time.Time, emergency chan<- EmergencyReason) {
 	a.Ingest(r)
 	lastSeen[r.SensorName] = r.Timestamp
 
-	limit, ok := hardLimitByCurve[r.CurveName]
+	limit, ok := a.hardLimit(r.CurveName)
 	if !ok || r.Value < limit {
 		return
 	}
