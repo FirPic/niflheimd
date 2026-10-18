@@ -88,3 +88,74 @@ func TestFindChip_ReportsUnreadableNameFile(t *testing.T) {
 		t.Fatalf("expected the read error to be reported, got %v", err)
 	}
 }
+
+// writeBoundChip creates a hwmon chip whose "device" symlink points at devDir.
+func writeBoundChip(t *testing.T, root, dir, name, devDir string) string {
+	t.Helper()
+	chipPath := writeChip(t, root, dir, name)
+	if err := os.MkdirAll(devDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(devDir, filepath.Join(chipPath, "device")); err != nil {
+		t.Fatal(err)
+	}
+	return chipPath
+}
+
+func TestFindChipForDevice_Match(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "hwmon")
+	devA, devB := filepath.Join(base, "devs", "a"), filepath.Join(base, "devs", "b")
+	writeBoundChip(t, root, "hwmon0", "drivetemp", devA)
+	want := writeBoundChip(t, root, "hwmon1", "drivetemp", devB)
+
+	got, err := FindChipForDevice(root, "drivetemp", devB)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestFindChipForDevice_MatchThroughSymlink(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "hwmon")
+	dev := filepath.Join(base, "devs", "a")
+	want := writeBoundChip(t, root, "hwmon0", "drivetemp", dev)
+	alias := filepath.Join(base, "alias")
+	if err := os.Symlink(dev, alias); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := FindChipForDevice(root, "drivetemp", alias)
+	if err != nil || got != want {
+		t.Errorf("got %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestFindChipForDevice_NoMatch(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "hwmon")
+	writeBoundChip(t, root, "hwmon0", "drivetemp", filepath.Join(base, "devs", "a"))
+	other := filepath.Join(base, "devs", "z")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := FindChipForDevice(root, "drivetemp", other)
+	if err == nil || !strings.Contains(err.Error(), "drivetemp") || !strings.Contains(err.Error(), other) {
+		t.Errorf("err = %v, want it to name the chip and the device", err)
+	}
+}
+
+func TestFindChipForDevice_IgnoresOtherNames(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "hwmon")
+	dev := filepath.Join(base, "devs", "a")
+	writeBoundChip(t, root, "hwmon0", "nvme", dev)
+
+	if _, err := FindChipForDevice(root, "drivetemp", dev); err == nil {
+		t.Error("expected an error: the only chip bound to the device has another name")
+	}
+}

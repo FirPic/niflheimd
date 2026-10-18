@@ -86,3 +86,40 @@ func sortByTrailingNumber(names []string, pattern *regexp.Regexp) {
 		}
 	})
 }
+
+// FindChipForDevice returns the hwmon chip named chipName whose "device"
+// symlink resolves to devicePath, to pick one chip among several with the same
+// name (one per disk for drivetemp).
+func FindChipForDevice(root, chipName, devicePath string) (string, error) {
+	want, err := filepath.EvalSymlinks(devicePath)
+	if err != nil {
+		return "", fmt.Errorf("resolve device %s: %w", devicePath, err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return "", fmt.Errorf("failed to read hwmon root %s: %w", root, err)
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	sortByTrailingNumber(names, chipDirPattern)
+
+	for _, dir := range names {
+		chipPath := filepath.Join(root, dir)
+		if boundTo(chipPath, chipName, want) {
+			return chipPath, nil
+		}
+	}
+	return "", fmt.Errorf("no hwmon chip %q bound to device %s under %s", chipName, devicePath, root)
+}
+
+func boundTo(chipPath, chipName, resolvedDevice string) bool {
+	name, err := readChipName(chipPath)
+	if err != nil || name != chipName {
+		return false
+	}
+	got, err := filepath.EvalSymlinks(filepath.Join(chipPath, "device"))
+	return err == nil && got == resolvedDevice
+}
