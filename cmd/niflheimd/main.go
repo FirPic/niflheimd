@@ -1,0 +1,99 @@
+// Command niflheimd drives server fans from temperatures over local IPMI.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/FirPic/niflheimd/internal/config"
+	"github.com/FirPic/niflheimd/internal/daemon"
+	"github.com/FirPic/niflheimd/internal/fanctl"
+	"github.com/FirPic/niflheimd/internal/ipmibus"
+	"github.com/FirPic/niflheimd/internal/ipmibus/openipmi"
+	"github.com/FirPic/niflheimd/internal/logger"
+)
+
+var version = "dev"
+
+const (
+	defaultConfigPath = "/etc/niflheimd/config.yaml"
+	lockPath          = "/run/niflheimd/niflheimd.lock"
+	hwmonRoot         = "/sys/class/hwmon"
+	ipmiDevice        = "/dev/ipmi0"
+)
+
+func main() {
+	os.Exit(run())
+}
+
+func run() int {
+	configPath := flag.String("config", defaultConfigPath, "path to the YAML configuration")
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Parse()
+
+	if *showVersion {
+		fmt.Println(version)
+		return 0
+	}
+	if err := serve(*configPath); err != nil {
+		fmt.Fprintln(os.Stderr, "niflheimd:", err)
+		return 1
+	}
+	return 0
+}
+
+// serve does all the fallible setup before any fan command is sent.
+func serve(configPath string) error {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	if err := cfg.Validate(); err != nil {
+		return fmt.Errorf("invalid configuration: %w", err)
+	}
+	if _, err := logger.InitLogger(cfg.System.LogLevel, cfg.System.LogFile); err != nil {
+		return fmt.Errorf("init logger: %w", err)
+	}
+	if err := checkSupported(cfg); err != nil {
+		return err
+	}
+
+	lock, err := daemon.AcquireLock(lockPath)
+	if err != nil {
+		return err
+	}
+	defer daemon.ReleaseLock(lock)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	return runDaemon(ctx, cfg)
+}
+
+func runDaemon(ctx context.Context, cfg *config.Config) error {
+	dev, err := openipmi.Open(ipmiDevice)
+	if err != nil {
+		return err
+	}
+	defer dev.Close()
+
+	bus := ipmibus.New(dev, time.Duration(cfg.IPMI.MinCommandIntervalMS)*time.Millisecond)
+	defer bus.Close()
+
+	fan, err := fanctl.Detect(ctx, bus, cfg.IPMI.Vendor)
+	if err != nil {
+		return err
+	}
+	deps, err := buildDeps(cfg, hwmonRoot, fan)
+	if err != nil {
+		return err
+	}
+
+	slog.Info("niflheimd starting", "version", version, "dry_run", cfg.System.DryRun)
+	return daemon.Run(ctx, deps)
+}
