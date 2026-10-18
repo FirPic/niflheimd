@@ -29,13 +29,32 @@ const (
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(dispatch(os.Args[1:]))
 }
 
-func run() int {
-	configPath := flag.String("config", defaultConfigPath, "path to the YAML configuration")
-	showVersion := flag.Bool("version", false, "print the version and exit")
-	flag.Parse()
+func dispatch(args []string) int {
+	cmd, rest := splitCommand(args)
+	switch cmd {
+	case "restore":
+		return runRestore(rest)
+	case "version":
+		fmt.Println(version)
+		return 0
+	case "install", "uninstall":
+		fmt.Fprintln(os.Stderr, "niflheimd:", cmd, "is not available yet")
+		return 2
+	default:
+		return runDaemonCmd(rest)
+	}
+}
+
+func runDaemonCmd(args []string) int {
+	fs := flag.NewFlagSet("niflheimd", flag.ContinueOnError)
+	configPath := fs.String("config", defaultConfigPath, "path to the YAML configuration")
+	showVersion := fs.Bool("version", false, "print the version and exit")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
 
 	if *showVersion {
 		fmt.Println(version)
