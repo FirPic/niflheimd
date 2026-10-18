@@ -1,0 +1,133 @@
+# niflheimd
+
+[![CI](https://github.com/FirPic/niflheimd/actions/workflows/ci.yml/badge.svg)](https://github.com/FirPic/niflheimd/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/FirPic/niflheimd?include_prereleases)](https://github.com/FirPic/niflheimd/releases)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL%20v3-blue.svg)](LICENSE)
+
+A fan controller for servers with a BMC. It reads real temperatures, maps
+them to fan speeds through curves you define, and talks to the BMC over the
+local IPMI device. At the first sign of trouble it hands control back to the
+BMC.
+
+> **Status:** work in progress. The daemon is being rewritten and no release
+> has been published yet.
+
+> **Warning:** this software controls your server's fans. A wrong
+> configuration can cause overheating and hardware damage. The fail-safe
+> reduces the risk, it does not remove it. **No warranties whatsoever.**
+> Test under load, watch your temperatures, and use it at your own risk.
+
+## Table of contents
+
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Supported hardware](#supported-hardware)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Building](#building)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
+
+## Features
+
+- **Local IPMI only.** Talks to `/dev/ipmi0` directly. No `ipmitool`, no
+  vendor utility, no network access.
+- **Several temperature sources.** CPU and board sensors through hwmon,
+  disks through SMART, chassis exhaust through an IPMI sensor.
+- **One curve per source.** Each curve maps temperatures to a fan speed and
+  has its own hard limit. The highest resulting speed wins.
+- **No flapping.** Moving averages and asymmetric hysteresis keep the fans
+  from oscillating.
+- **Fail-safe by design.** A sensor that goes silent, a temperature past its
+  hard limit, or any doubt returns the fans to the BMC's automatic mode.
+- **Dry-run mode.** Runs the whole pipeline and logs what it would have sent,
+  without writing to the BMC.
+- **Least privilege.** Runs as a dedicated system user under systemd.
+
+## How it works
+
+```
+ hwmon sensors ─┐
+ disks (SMART) ─┼─► aggregator ─► control loop ─► IPMI bus ─► BMC
+ IPMI exhaust ──┘   (hard limits,   (curves, max,   (one queue,
+                     dead sensors)   hysteresis)     fail-safe first)
+```
+
+Each source runs in its own goroutine and pushes readings to a single
+aggregator, which owns all state and raises an emergency the moment a hard
+limit is crossed or a sensor stops answering. A periodic control loop turns
+the latest readings into a fan speed. Every command to the BMC goes through
+one queue with a minimum delay between commands, and fail-safe commands jump
+the queue.
+
+## Supported hardware
+
+| Vendor | Status |
+| --- | --- |
+| Dell PowerEdge | Supported |
+| HPE, Supermicro | Not supported |
+
+Fan commands are vendor-specific, even over standard IPMI. A vendor is added
+only once a contributor can test it on real hardware, because a wrong
+command can leave the fans misconfigured. On a vendor it does not know, the
+daemon refuses to start and never sends a fan command.
+
+Linux only.
+
+## Installation
+
+Pre-built binaries and checksums will be attached to each
+[release](https://github.com/FirPic/niflheimd/releases). Until the first
+release, [build from source](#building).
+
+## Configuration
+
+niflheimd is configured with a YAML file. A complete example is in
+[`config.yaml.example`](config.yaml.example). The core of it is a list of
+sensors, each pointing at a named curve:
+
+```yaml
+sensors:
+  hwmon:
+    - name: "cpu_package"
+      chip: "coretemp"
+      poll_seconds: 1
+      moving_average_window: 5
+      curve: "cpu"
+
+curves:
+  cpu:
+    hard_limit_celsius: 80
+    steps:       # temperature °C: fan speed %
+      40: 20
+      55: 30
+      70: 60
+```
+
+## Building
+
+You need a recent Go toolchain (see `go.mod`).
+
+```sh
+make build    # binary in build/
+make test     # go test -race ./...
+make vet
+```
+
+## Contributing
+
+Bug reports and pull requests are welcome. Before opening a pull request,
+make sure `gofmt -l .`, `make vet` and `make test` are clean.
+
+To add support for a vendor, open an issue first and say which hardware you
+can test it on.
+
+## Security
+
+Please report vulnerabilities privately, through a GitHub security advisory
+on this repository, rather than in a public issue.
+
+## License
+
+niflheimd is licensed under the [GNU AGPL v3.0](LICENSE).

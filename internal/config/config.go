@@ -1,0 +1,298 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"sort"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Config struct {
+	System        SystemConfig        `yaml:"system"`
+	Startup       StartupConfig       `yaml:"startup"`
+	Failsafe      FailsafeConfig      `yaml:"failsafe"`
+	IPMI          IPMIConfig          `yaml:"ipmi"`
+	Sensors       SensorsConfig       `yaml:"sensors"`
+	Curves        CurvesConfig        `yaml:"curves"`
+	ControlSocket ControlSocketConfig `yaml:"control_socket"`
+}
+
+type SystemConfig struct {
+	TickIntervalSeconds  int    `yaml:"tick_interval_seconds"`
+	HysteresisPWMPercent int    `yaml:"hysteresis_pwm_percent"`
+	LogLevel             string `yaml:"log_level"`
+	LogFile              string `yaml:"log_file"`
+	DryRun               bool   `yaml:"dry_run"`
+}
+
+type StartupConfig struct {
+	StabilizationDelaySeconds int `yaml:"stabilization_delay_seconds"`
+}
+
+type FailsafeConfig struct {
+	WatchdogTimeoutSeconds     int `yaml:"watchdog_timeout_seconds"`
+	IPMIWatchdogTimeoutSeconds int `yaml:"ipmi_watchdog_timeout_seconds"`
+}
+
+type IPMIConfig struct {
+	MinCommandIntervalMS int `yaml:"min_command_interval_ms"`
+}
+
+type SensorsConfig struct {
+	Hwmon          []HwmonSensorConfig        `yaml:"hwmon"`
+	LocalDisks     LocalDisksSensorConfig     `yaml:"local_disks"`
+	ChassisExhaust ChassisExhaustSensorConfig `yaml:"chassis_exhaust"`
+}
+
+type HwmonSensorConfig struct {
+	Name                string `yaml:"name"`
+	Chip                string `yaml:"chip"`
+	PollSeconds         int    `yaml:"poll_seconds"`
+	MovingAverageWindow int    `yaml:"moving_average_window"`
+	Curve               string `yaml:"curve"`
+}
+
+type LocalDisksSensorConfig struct {
+	PollSeconds         int                `yaml:"poll_seconds"`
+	MaxConcurrentChecks int                `yaml:"max_concurrent_checks"`
+	Curve               string             `yaml:"curve"`
+	Devices             []DiskDeviceConfig `yaml:"devices"`
+}
+
+type DiskDeviceConfig struct {
+	Path     string `yaml:"path"`
+	Protocol string `yaml:"protocol"` // "auto", "ata", "sas"
+}
+
+type ChassisExhaustSensorConfig struct {
+	PollSeconds int    `yaml:"poll_seconds"`
+	SensorName  string `yaml:"sensor_name"`
+	Curve       string `yaml:"curve"`
+}
+
+// CurvesConfig maps a curve name (e.g. "cpu", "disk") to its definition.
+type CurvesConfig map[string]CurveDef
+
+type CurveDef struct {
+	HardLimitCelsius int         `yaml:"hard_limit_celsius"`
+	Steps            map[int]int `yaml:"steps"`
+}
+
+type ControlSocketConfig struct {
+	Path string `yaml:"path"`
+}
+
+// Load reads and parses the YAML configuration file.
+func Load(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read configuration file: %w", err)
+	}
+
+	var cfg Config
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse YAML configuration: %w", err)
+	}
+
+	if cfg.Sensors.LocalDisks.MaxConcurrentChecks <= 0 {
+		cfg.Sensors.LocalDisks.MaxConcurrentChecks = 1
+	}
+
+	for i := range cfg.Sensors.Hwmon {
+		if cfg.Sensors.Hwmon[i].MovingAverageWindow <= 0 {
+			cfg.Sensors.Hwmon[i].MovingAverageWindow = 1
+		}
+	}
+
+	return &cfg, nil
+}
+
+// Validate checks that the configuration is internally consistent and
+// safe to run with.
+func (c *Config) Validate() error {
+	if c.System.TickIntervalSeconds <= 0 {
+		return fmt.Errorf("system.tick_interval_seconds must be > 0")
+	}
+	if c.System.HysteresisPWMPercent < 0 {
+		return fmt.Errorf("system.hysteresis_pwm_percent cannot be negative")
+	}
+	if c.Startup.StabilizationDelaySeconds < 0 {
+		return fmt.Errorf("startup.stabilization_delay_seconds cannot be negative")
+	}
+	if c.Failsafe.WatchdogTimeoutSeconds <= 0 {
+		return fmt.Errorf("failsafe.watchdog_timeout_seconds must be > 0")
+	}
+	if c.Failsafe.IPMIWatchdogTimeoutSeconds <= 0 {
+		return fmt.Errorf("failsafe.ipmi_watchdog_timeout_seconds must be > 0")
+	}
+	if c.IPMI.MinCommandIntervalMS < 0 {
+		return fmt.Errorf("ipmi.min_command_interval_ms cannot be negative")
+	}
+	if err := validateCurves(c.Curves); err != nil {
+		return err
+	}
+	if err := validateHwmonSensors(c.Sensors.Hwmon, c.Curves); err != nil {
+		return err
+	}
+	if err := validateLocalDisks(c.Sensors.LocalDisks, c.Curves); err != nil {
+		return err
+	}
+	if err := validateChassisExhaust(c.Sensors.ChassisExhaust, c.Curves); err != nil {
+		return err
+	}
+	if err := validateUniqueSensorNames(c.Sensors); err != nil {
+		return err
+	}
+	if len(c.Sensors.Hwmon) == 0 && len(c.Sensors.LocalDisks.Devices) == 0 && c.Sensors.ChassisExhaust.SensorName == "" {
+		return fmt.Errorf("sensors: at least one sensor must be configured")
+	}
+	if c.ControlSocket.Path == "" {
+		return fmt.Errorf("control_socket.path must not be empty")
+	}
+	return nil
+}
+
+func validateUniqueSensorNames(sensors SensorsConfig) error {
+	seen := make(map[string]bool)
+	for _, h := range sensors.Hwmon {
+		if seen[h.Name] {
+			return fmt.Errorf("sensors: duplicate sensor name %q", h.Name)
+		}
+		seen[h.Name] = true
+	}
+	for _, d := range sensors.LocalDisks.Devices {
+		if seen[d.Path] {
+			return fmt.Errorf("sensors: duplicate sensor name %q", d.Path)
+		}
+		seen[d.Path] = true
+	}
+	if sensors.ChassisExhaust.SensorName != "" {
+		if seen[sensors.ChassisExhaust.SensorName] {
+			return fmt.Errorf("sensors: duplicate sensor name %q", sensors.ChassisExhaust.SensorName)
+		}
+	}
+	return nil
+}
+
+func validateCurves(curves CurvesConfig) error {
+	if len(curves) == 0 {
+		return fmt.Errorf("curves: at least one curve must be defined")
+	}
+	for name, curve := range curves {
+		if err := validateCurve(name, curve); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateCurve(name string, curve CurveDef) error {
+	if len(curve.Steps) == 0 {
+		return fmt.Errorf("curves.%s: at least one step must be defined", name)
+	}
+	temps, err := sortedStepTemps(name, curve.Steps)
+	if err != nil {
+		return err
+	}
+	if err := checkMonotonicSteps(name, temps, curve.Steps); err != nil {
+		return err
+	}
+	highest := temps[len(temps)-1]
+	if curve.HardLimitCelsius <= highest {
+		return fmt.Errorf("curves.%s: hard_limit_celsius (%d) must be greater than the highest step temperature (%d)", name, curve.HardLimitCelsius, highest)
+	}
+	return nil
+}
+
+func sortedStepTemps(name string, steps map[int]int) ([]int, error) {
+	temps := make([]int, 0, len(steps))
+	for t, pwm := range steps {
+		if pwm < 0 || pwm > 100 {
+			return nil, fmt.Errorf("curves.%s: step at %d°C has pwm %d out of range [0,100]", name, t, pwm)
+		}
+		temps = append(temps, t)
+	}
+	sort.Ints(temps)
+	return temps, nil
+}
+
+func checkMonotonicSteps(name string, temps []int, steps map[int]int) error {
+	lastPWM := steps[temps[0]]
+	for _, t := range temps[1:] {
+		pwm := steps[t]
+		if pwm < lastPWM {
+			return fmt.Errorf("curves.%s: steps must be monotonically non-decreasing, but %d°C -> %d%% follows a higher value %d%%", name, t, pwm, lastPWM)
+		}
+		lastPWM = pwm
+	}
+	return nil
+}
+
+func validateHwmonSensors(sensors []HwmonSensorConfig, curves CurvesConfig) error {
+	for _, h := range sensors {
+		if err := validateHwmonSensor(h, curves); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateHwmonSensor(h HwmonSensorConfig, curves CurvesConfig) error {
+	if h.Name == "" {
+		return fmt.Errorf("sensors.hwmon: entry with empty name")
+	}
+	if h.PollSeconds <= 0 {
+		return fmt.Errorf("sensors.hwmon[%s].poll_seconds must be > 0", h.Name)
+	}
+	if h.MovingAverageWindow <= 0 {
+		return fmt.Errorf("sensors.hwmon[%s].moving_average_window must be > 0", h.Name)
+	}
+	if _, ok := curves[h.Curve]; !ok {
+		return fmt.Errorf("sensors.hwmon[%s].curve %q not defined in curves", h.Name, h.Curve)
+	}
+	return nil
+}
+
+func validateLocalDisks(disks LocalDisksSensorConfig, curves CurvesConfig) error {
+	if len(disks.Devices) == 0 {
+		return nil
+	}
+	if disks.PollSeconds <= 0 {
+		return fmt.Errorf("sensors.local_disks.poll_seconds must be > 0")
+	}
+	if _, ok := curves[disks.Curve]; !ok {
+		return fmt.Errorf("sensors.local_disks.curve %q not defined in curves", disks.Curve)
+	}
+	for _, d := range disks.Devices {
+		if err := validateDiskDevice(d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateDiskDevice(d DiskDeviceConfig) error {
+	if d.Path == "" {
+		return fmt.Errorf("sensors.local_disks: device entry with empty path")
+	}
+	switch d.Protocol {
+	case "auto", "ata", "sas":
+		return nil
+	default:
+		return fmt.Errorf("sensors.local_disks: device %q has invalid protocol %q (must be auto, ata, or sas)", d.Path, d.Protocol)
+	}
+}
+
+func validateChassisExhaust(exhaust ChassisExhaustSensorConfig, curves CurvesConfig) error {
+	if exhaust.SensorName == "" {
+		return nil
+	}
+	if exhaust.PollSeconds <= 0 {
+		return fmt.Errorf("sensors.chassis_exhaust.poll_seconds must be > 0")
+	}
+	if _, ok := curves[exhaust.Curve]; !ok {
+		return fmt.Errorf("sensors.chassis_exhaust.curve %q not defined in curves", exhaust.Curve)
+	}
+	return nil
+}

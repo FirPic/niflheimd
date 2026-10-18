@@ -1,0 +1,33 @@
+[Unit]
+Description=Niflheimd Thermal Management Daemon
+After=network.target ipmi.service
+Requires=ipmi.service
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/niflheimd
+User=niflheim
+Group=niflheim
+Restart=always
+RestartSec=5
+
+# Sandboxing and Security parameters (Cahier des Charges)
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=yes
+
+# Create a runtime directory for the lock file (/run/niflheimd)
+RuntimeDirectory=niflheimd
+RuntimeDirectoryMode=0750
+
+# Capabilities for hardware access (smartctl requires raw IO)
+AmbientCapabilities=CAP_SYS_RAWIO CAP_SYS_ADMIN
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_SYS_ADMIN
+
+# Log management
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

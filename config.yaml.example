@@ -1,0 +1,68 @@
+system:
+  tick_interval_seconds: 5
+  hysteresis_pwm_percent: 4
+  log_level: "info"
+  log_file: ""
+  dry_run: false
+
+startup:
+  stabilization_delay_seconds: 30
+
+failsafe:
+  watchdog_timeout_seconds: 15
+  ipmi_watchdog_timeout_seconds: 30
+
+ipmi:
+  min_command_interval_ms: 250
+
+sensors:
+  hwmon:
+    - name: "cpu_package"
+      chip: "coretemp"
+      poll_seconds: 1
+      moving_average_window: 5
+      curve: "cpu"
+    - name: "board_chipset"
+      chip: "nct6775"
+      poll_seconds: 5
+      curve: "exhaust"
+
+  local_disks:
+    poll_seconds: 5
+    max_concurrent_checks: 2
+    curve: "disk"
+    devices:
+      - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4d"
+        protocol: "auto"
+      - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4e"
+        protocol: "auto"
+
+  chassis_exhaust:
+    poll_seconds: 5
+    sensor_name: "Exhaust Temp"
+    curve: "exhaust"
+
+curves:
+  cpu:
+    hard_limit_celsius: 80
+    steps:
+      40: 20
+      55: 30
+      70: 60
+
+  disk:
+    hard_limit_celsius: 55
+    steps:
+      35: 20
+      40: 30
+      45: 50
+
+  exhaust:
+    hard_limit_celsius: 60
+    steps:
+      30: 20
+      40: 30
+      50: 60
+
+control_socket:
+  path: "/run/niflheimd/control.sock"
