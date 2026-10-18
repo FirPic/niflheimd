@@ -7,7 +7,7 @@ all: build
 
 build:
 	@mkdir -p $(BUILD_DIR)
-	go build ./...
+	go build -o $(BUILD_DIR)/ ./cmd/...
 
 clean:
 	rm -rf $(BUILD_DIR)

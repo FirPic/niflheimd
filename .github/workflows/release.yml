@@ -40,14 +40,15 @@ jobs:
           mkdir dist
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
             -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" \
-            -o dist/niflheimd-linux-amd64 ./cmd/niflheimd
+            -o dist/ ./cmd/...
           cd dist
-          sha256sum niflheimd-linux-amd64 > SHA256SUMS
+          for f in *; do mv "$f" "$f-linux-amd64"; done
+          sha256sum * > SHA256SUMS
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/niflheimd-linux-amd64
+            dist/*-linux-amd64
             dist/SHA256SUMS
           generate_release_notes: true
