@@ -34,11 +34,11 @@ sensors:
       curve: "cpu"
   local_disks:
     poll_seconds: 5
-    max_concurrent_checks: 2
+    idle_after_seconds: 300
     curve: "disk"
     devices:
       - path: "/dev/disk/by-id/wwn-0x5000"
-        protocol: "auto"
+        type: "auto"
   chassis_exhaust:
     poll_seconds: 5
     sensor_name: "Exhaust Temp"
@@ -81,8 +81,8 @@ control_socket:
 	if len(cfg.Sensors.Hwmon) != 1 || cfg.Sensors.Hwmon[0].Chip != "coretemp" {
 		t.Errorf("expected one hwmon sensor with chip coretemp, got %+v", cfg.Sensors.Hwmon)
 	}
-	if len(cfg.Sensors.LocalDisks.Devices) != 1 || cfg.Sensors.LocalDisks.Devices[0].Protocol != "auto" {
-		t.Errorf("expected one disk device with protocol auto, got %+v", cfg.Sensors.LocalDisks.Devices)
+	if len(cfg.Sensors.LocalDisks.Devices) != 1 || cfg.Sensors.LocalDisks.Devices[0].Type != "auto" {
+		t.Errorf("expected one disk device with type auto, got %+v", cfg.Sensors.LocalDisks.Devices)
 	}
 	if cfg.Sensors.ChassisExhaust.Curve != "exhaust" {
 		t.Errorf("expected chassis exhaust curve 'exhaust', got %q", cfg.Sensors.ChassisExhaust.Curve)
@@ -130,5 +130,29 @@ func TestLoad_IPMIVendor(t *testing.T) {
 				t.Errorf("Vendor = %q, want %q", cfg.IPMI.Vendor, want[name])
 			}
 		})
+	}
+}
+
+func TestLoad_IdleAfterDefault(t *testing.T) {
+	cases := map[string]struct {
+		yaml string
+		want int
+	}{
+		"enabled and unset": {"sensors:\n  local_disks:\n    poll_seconds: 5\n", 600},
+		"explicit":          {"sensors:\n  local_disks:\n    poll_seconds: 5\n    idle_after_seconds: 120\n", 120},
+		"disabled":          {"sensors:\n  hwmon: []\n", 0},
+	}
+	for name, c := range cases {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte(c.yaml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("%s: Load: %v", name, err)
+		}
+		if got := cfg.Sensors.LocalDisks.IdleAfterSeconds; got != c.want {
+			t.Errorf("%s: IdleAfterSeconds = %d, want %d", name, got, c.want)
+		}
 	}
 }

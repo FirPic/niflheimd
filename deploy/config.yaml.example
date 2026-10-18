@@ -28,16 +28,16 @@ sensors:
       poll_seconds: 5
       curve: "exhaust"
 
-  # Not supported yet - the daemon refuses to start with this section enabled.
-  # local_disks:
-  #   poll_seconds: 5
-  #   max_concurrent_checks: 2
-  #   curve: "disk"
-  #   devices:
-  #     - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4d"
-  #       protocol: "auto"
-  #     - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4e"
-  #       protocol: "auto"
+  # Disk temperatures come from the kernel's drivetemp module (modprobe drivetemp).
+  # Without a "devices" list every detected disk is used. Disks behind a RAID
+  # controller (for example a PERC virtual disk) cannot be read and are skipped.
+  local_disks:
+    poll_seconds: 5
+    curve: "disk"
+    idle_after_seconds: 600   # keep the last temperature after this long without I/O
+    # devices:                # optional: list disks to declare their type yourself
+    #   - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4d"
+    #     type: "auto"        # auto (detect) | ata | sas | raid
 
   chassis_exhaust:
     poll_seconds: 5

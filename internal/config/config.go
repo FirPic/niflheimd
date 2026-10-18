@@ -8,6 +8,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const defaultDiskIdleAfterSeconds = 600
+
 type Config struct {
 	System        SystemConfig        `yaml:"system"`
 	Startup       StartupConfig       `yaml:"startup"`
@@ -55,15 +57,21 @@ type HwmonSensorConfig struct {
 }
 
 type LocalDisksSensorConfig struct {
-	PollSeconds         int                `yaml:"poll_seconds"`
-	MaxConcurrentChecks int                `yaml:"max_concurrent_checks"`
-	Curve               string             `yaml:"curve"`
-	Devices             []DiskDeviceConfig `yaml:"devices"`
+	PollSeconds      int                `yaml:"poll_seconds"`
+	Curve            string             `yaml:"curve"`
+	IdleAfterSeconds int                `yaml:"idle_after_seconds"`
+	Devices          []DiskDeviceConfig `yaml:"devices"`
+}
+
+// Enabled reports whether the disk sensors are configured at all. With no
+// devices listed, every detected disk is used.
+func (d LocalDisksSensorConfig) Enabled() bool {
+	return d.PollSeconds > 0 || len(d.Devices) > 0
 }
 
 type DiskDeviceConfig struct {
-	Path     string `yaml:"path"`
-	Protocol string `yaml:"protocol"` // "auto", "ata", "sas"
+	Path string `yaml:"path"`
+	Type string `yaml:"type"` // "auto" (detect), "ata", "sas" or "raid"
 }
 
 type ChassisExhaustSensorConfig struct {
@@ -96,8 +104,8 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("failed to parse YAML configuration: %w", err)
 	}
 
-	if cfg.Sensors.LocalDisks.MaxConcurrentChecks <= 0 {
-		cfg.Sensors.LocalDisks.MaxConcurrentChecks = 1
+	if cfg.Sensors.LocalDisks.Enabled() && cfg.Sensors.LocalDisks.IdleAfterSeconds == 0 {
+		cfg.Sensors.LocalDisks.IdleAfterSeconds = defaultDiskIdleAfterSeconds
 	}
 
 	for i := range cfg.Sensors.Hwmon {
@@ -256,8 +264,11 @@ func validateHwmonSensor(h HwmonSensorConfig, curves CurvesConfig) error {
 }
 
 func validateLocalDisks(disks LocalDisksSensorConfig, curves CurvesConfig) error {
-	if len(disks.Devices) == 0 {
+	if !disks.Enabled() {
 		return nil
+	}
+	if disks.IdleAfterSeconds < 0 {
+		return fmt.Errorf("sensors.local_disks.idle_after_seconds cannot be negative")
 	}
 	if disks.PollSeconds <= 0 {
 		return fmt.Errorf("sensors.local_disks.poll_seconds must be > 0")
@@ -277,11 +288,11 @@ func validateDiskDevice(d DiskDeviceConfig) error {
 	if d.Path == "" {
 		return fmt.Errorf("sensors.local_disks: device entry with empty path")
 	}
-	switch d.Protocol {
-	case "auto", "ata", "sas":
+	switch d.Type {
+	case "", "auto", "ata", "sas", "raid":
 		return nil
 	default:
-		return fmt.Errorf("sensors.local_disks: device %q has invalid protocol %q (must be auto, ata, or sas)", d.Path, d.Protocol)
+		return fmt.Errorf("sensors.local_disks: device %q has invalid type %q (must be auto, ata, sas or raid)", d.Path, d.Type)
 	}
 }
 

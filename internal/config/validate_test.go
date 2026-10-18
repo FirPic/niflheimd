@@ -22,7 +22,7 @@ func validConfig() Config {
 			LocalDisks: LocalDisksSensorConfig{
 				PollSeconds: 5,
 				Curve:       "disk",
-				Devices:     []DiskDeviceConfig{{Path: "/dev/sda", Protocol: "auto"}},
+				Devices:     []DiskDeviceConfig{{Path: "/dev/sda", Type: "auto"}},
 			},
 			ChassisExhaust: ChassisExhaustSensorConfig{
 				PollSeconds: 5,
@@ -54,11 +54,11 @@ func TestValidate_HwmonSensorMustReferenceExistingCurve(t *testing.T) {
 	}
 }
 
-func TestValidate_DiskProtocolMustBeValid(t *testing.T) {
+func TestValidate_DiskTypeMustBeValid(t *testing.T) {
 	cfg := validConfig()
-	cfg.Sensors.LocalDisks.Devices[0].Protocol = "scsi"
+	cfg.Sensors.LocalDisks.Devices[0].Type = "scsi"
 	if err := cfg.Validate(); err == nil {
-		t.Fatal("expected error for invalid disk protocol")
+		t.Fatal("expected error for invalid disk type")
 	}
 }
 
@@ -107,5 +107,66 @@ func TestValidate_DuplicateSensorNamesRejected(t *testing.T) {
 	cfg.Sensors.Hwmon = append(cfg.Sensors.Hwmon, cfg.Sensors.Hwmon[0])
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("expected error for duplicate sensor name")
+	}
+}
+
+func TestLocalDisks_EnabledByPollSecondsOrDevices(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  LocalDisksSensorConfig
+		want bool
+	}{
+		{"omitted", LocalDisksSensorConfig{}, false},
+		{"poll seconds", LocalDisksSensorConfig{PollSeconds: 5}, true},
+		{"devices only", LocalDisksSensorConfig{Devices: []DiskDeviceConfig{{Path: "/dev/sda"}}}, true},
+	}
+	for _, c := range cases {
+		if got := c.cfg.Enabled(); got != c.want {
+			t.Errorf("%s: Enabled() = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestValidate_DisksWithoutDevicesIsValid(t *testing.T) {
+	cfg := validConfig()
+	cfg.Sensors.LocalDisks.Devices = nil
+	cfg.Sensors.LocalDisks.PollSeconds = 5
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("Validate: %v, want nil when devices are auto-detected", err)
+	}
+}
+
+func TestValidate_DiskTypeValues(t *testing.T) {
+	for _, typ := range []string{"", "auto", "ata", "sas", "raid"} {
+		cfg := validConfig()
+		cfg.Sensors.LocalDisks.Devices[0].Type = typ
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("type %q: %v, want valid", typ, err)
+		}
+	}
+	cfg := validConfig()
+	cfg.Sensors.LocalDisks.Devices[0].Type = "scsi"
+	if err := cfg.Validate(); err == nil {
+		t.Error("type scsi: expected an error, got nil")
+	}
+}
+
+func TestValidate_DisksNeedPollSecondsAndKnownCurve(t *testing.T) {
+	cfg := validConfig()
+	cfg.Sensors.LocalDisks.PollSeconds = 0
+	if err := cfg.Validate(); err == nil {
+		t.Error("devices without poll_seconds: expected an error, got nil")
+	}
+
+	cfg = validConfig()
+	cfg.Sensors.LocalDisks.Curve = "nope"
+	if err := cfg.Validate(); err == nil {
+		t.Error("unknown curve: expected an error, got nil")
+	}
+
+	cfg = validConfig()
+	cfg.Sensors.LocalDisks.IdleAfterSeconds = -1
+	if err := cfg.Validate(); err == nil {
+		t.Error("negative idle_after_seconds: expected an error, got nil")
 	}
 }

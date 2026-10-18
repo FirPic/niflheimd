@@ -32,7 +32,7 @@ func TestCheckSupported_HwmonOnlyOK(t *testing.T) {
 
 func TestCheckSupported_RejectsDisks(t *testing.T) {
 	cfg := hwmonConfig("coretemp")
-	cfg.Sensors.LocalDisks.Devices = []config.DiskDeviceConfig{{Path: "/dev/sda", Protocol: "auto"}}
+	cfg.Sensors.LocalDisks.Devices = []config.DiskDeviceConfig{{Path: "/dev/sda", Type: "auto"}}
 	err := checkSupported(cfg)
 	if err == nil || !strings.Contains(err.Error(), "local_disks") {
 		t.Errorf("err = %v, want an error naming local_disks", err)
