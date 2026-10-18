@@ -28,20 +28,21 @@ sensors:
       poll_seconds: 5
       curve: "exhaust"
 
-  local_disks:
-    poll_seconds: 5
-    max_concurrent_checks: 2
-    curve: "disk"
-    devices:
-      - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4d"
-        protocol: "auto"
-      - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4e"
-        protocol: "auto"
+  # Not supported yet - the daemon refuses to start with these sections enabled.
+  # local_disks:
+  #   poll_seconds: 5
+  #   max_concurrent_checks: 2
+  #   curve: "disk"
+  #   devices:
+  #     - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4d"
+  #       protocol: "auto"
+  #     - path: "/dev/disk/by-id/wwn-0x5000cca01a2b3c4e"
+  #       protocol: "auto"
 
-  chassis_exhaust:
-    poll_seconds: 5
-    sensor_name: "Exhaust Temp"
-    curve: "exhaust"
+  # chassis_exhaust:
+  #   poll_seconds: 5
+  #   sensor_name: "Exhaust Temp"
+  #   curve: "exhaust"
 
 curves:
   cpu:
