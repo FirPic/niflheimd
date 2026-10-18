@@ -226,3 +226,133 @@ func TestRun_DryRunWritesNothing(t *testing.T) {
 		t.Errorf("dry-run made BMC calls %v, want none", calls)
 	}
 }
+
+func steepCurves(hardLimit int) config.CurvesConfig {
+	return config.CurvesConfig{"cpu": {HardLimitCelsius: hardLimit, Steps: map[int]int{40: 20, 55: 90}}}
+}
+
+func waitForCall(t *testing.T, fan *fakeFan, call string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if slices.Contains(fan.Calls(), call) {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("call %q never happened; calls = %v", call, fan.Calls())
+}
+
+func TestRun_ReloadChangesCurves(t *testing.T) {
+	fan := newFakeFan()
+	reloads := make(chan Reload, 1)
+	d := deps(fan, &notifications{}, fakeSensor{name: "cpu0", value: 60})
+	d.Reloads = reloads
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runAsync(ctx, d)
+
+	<-fan.pwmSeen
+	reloads <- Reload{Curves: steepCurves(80), HysteresisPWM: 4}
+	waitForCall(t, fan, "SetPWM(90)")
+	cancel()
+	if err := wait(t, done); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+func TestRun_ReloadLowersHardLimit(t *testing.T) {
+	fan := newFakeFan()
+	reloads := make(chan Reload, 1)
+	d := deps(fan, &notifications{}, fakeSensor{name: "cpu0", value: 60})
+	d.Reloads = reloads
+	done := runAsync(context.Background(), d)
+
+	<-fan.pwmSeen
+	reloads <- Reload{Curves: steepCurves(50), HysteresisPWM: 4}
+
+	err := wait(t, done)
+	if err == nil || !strings.Contains(err.Error(), "cpu0") {
+		t.Fatalf("err = %v, want a hard-limit emergency on cpu0", err)
+	}
+	calls := fan.Calls()
+	if calls[len(calls)-1] != "RestoreAuto" {
+		t.Errorf("calls = %v, want RestoreAuto last", calls)
+	}
+}
+
+func TestRun_ReloadToDryRunRestoresAuto(t *testing.T) {
+	fan := newFakeFan()
+	reloads := make(chan Reload, 1)
+	d := deps(fan, &notifications{}, fakeSensor{name: "cpu0", value: 60})
+	d.Reloads = reloads
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runAsync(ctx, d)
+
+	<-fan.pwmSeen
+	reloads <- Reload{Curves: steepCurves(80), HysteresisPWM: 4, DryRun: true}
+	waitForCall(t, fan, "RestoreAuto")
+	time.Sleep(60 * time.Millisecond)
+	cancel()
+	if err := wait(t, done); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	calls := fan.Calls()
+	restoreAt := slices.Index(calls, "RestoreAuto")
+	for _, c := range calls[restoreAt:] {
+		if strings.HasPrefix(c, "SetPWM(") {
+			t.Fatalf("calls = %v, SetPWM after switching to dry-run", calls)
+		}
+	}
+}
+
+func TestRun_ReloadToLiveEntersManual(t *testing.T) {
+	fan := newFakeFan()
+	reloads := make(chan Reload, 1)
+	d := deps(fan, &notifications{}, fakeSensor{name: "cpu0", value: 60})
+	d.DryRun = true
+	d.Reloads = reloads
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runAsync(ctx, d)
+
+	time.Sleep(80 * time.Millisecond)
+	if calls := fan.Calls(); len(calls) != 0 {
+		t.Fatalf("dry-run made BMC calls %v before the reload", calls)
+	}
+	reloads <- Reload{Curves: steepCurves(80), HysteresisPWM: 4}
+	<-fan.pwmSeen
+	cancel()
+	if err := wait(t, done); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	calls := fan.Calls()
+	if calls[0] != "Probe" || calls[1] != "EnterManual" || !strings.HasPrefix(calls[2], "SetPWM(") {
+		t.Errorf("calls = %v, want Probe, EnterManual, SetPWM...", calls)
+	}
+}
+
+func TestRun_ReloadDuringStabilizationIsKept(t *testing.T) {
+	fan := newFakeFan()
+	reloads := make(chan Reload, 1)
+	d := deps(fan, &notifications{}, fakeSensor{name: "cpu0", value: 60})
+	d.Stabilization = 150 * time.Millisecond
+	d.Reloads = reloads
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runAsync(ctx, d)
+
+	reloads <- Reload{Curves: steepCurves(80), HysteresisPWM: 4}
+	time.Sleep(60 * time.Millisecond)
+	if slices.Contains(fan.Calls(), "EnterManual") {
+		t.Fatal("EnterManual was sent before the stabilization delay")
+	}
+	waitForCall(t, fan, "SetPWM(90)")
+	cancel()
+	if err := wait(t, done); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}

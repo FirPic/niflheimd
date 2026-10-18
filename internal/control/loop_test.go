@@ -92,3 +92,19 @@ func TestTick_EmptySnapshotErrors(t *testing.T) {
 		t.Error("expected an error with no sensor data, got nil")
 	}
 }
+
+func TestLoop_ApplyChangesCurvesAndDryRun(t *testing.T) {
+	fan := &fakeFan{}
+	loop := newLoop(fakeSnap{"a": state(60, "cpu")}, fan, false)
+
+	steeper := config.CurvesConfig{"cpu": {HardLimitCelsius: 80, Steps: map[int]int{40: 20, 55: 90}}}
+	loop.Apply(steeper, 4, true)
+
+	pwm, err := loop.Tick(context.Background())
+	if err != nil || pwm != 90 {
+		t.Fatalf("Tick = %d, %v; want 90 from the new curve", pwm, err)
+	}
+	if len(fan.calls) != 0 {
+		t.Errorf("dry-run after Apply called SetPWM %v, want no call", fan.calls)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/FirPic/niflheimd/internal/aggregator"
+	"github.com/FirPic/niflheimd/internal/config"
 	"github.com/FirPic/niflheimd/internal/engine"
 )
 
@@ -56,4 +57,11 @@ func (l *Loop) Tick(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("set pwm %d: %w", pwm, err)
 	}
 	return pwm, nil
+}
+
+// Apply swaps the curves, hysteresis and dry-run flag between ticks, keeping
+// the arbiter's last PWM. It must be called from the goroutine that calls Tick.
+func (l *Loop) Apply(curves config.CurvesConfig, hysteresisPercent int, dryRun bool) {
+	l.arb.Reconfigure(curves, hysteresisPercent)
+	l.dryRun = dryRun
 }
