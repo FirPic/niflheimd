@@ -100,7 +100,7 @@ control_socket:
 }
 
 func TestConfigExample_LoadsAndValidates(t *testing.T) {
-	cfg, err := Load("../../config.yaml.example")
+	cfg, err := Load("../../deploy/config.yaml.example")
 	if err != nil {
 		t.Fatalf("Load(config.yaml.example) failed: %v", err)
 	}

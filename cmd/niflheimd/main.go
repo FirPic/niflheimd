@@ -40,9 +40,10 @@ func dispatch(args []string) int {
 	case "version":
 		fmt.Println(version)
 		return 0
-	case "install", "uninstall":
-		fmt.Fprintln(os.Stderr, "niflheimd:", cmd, "is not available yet")
-		return 2
+	case "install":
+		return runInstall(rest, false, os.Stdout)
+	case "uninstall":
+		return runInstall(rest, true, os.Stdout)
 	default:
 		return runDaemonCmd(rest)
 	}

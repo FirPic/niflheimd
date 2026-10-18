@@ -81,6 +81,29 @@ Pre-built binaries and checksums will be attached to each
 [release](https://github.com/FirPic/niflheimd/releases). Until the first
 release, [build from source](#building).
 
+The binary installs itself: it creates the `niflheim` system user, the udev
+rule for `/dev/ipmi0`, the systemd unit and a default configuration, and never
+overwrites an existing configuration.
+
+```sh
+sudo ./niflheimd install
+sudo $EDITOR /etc/niflheimd/config.yaml
+sudo systemctl enable --now niflheimd.service
+```
+
+Other commands:
+
+| Command | What it does |
+| --- | --- |
+| `niflheimd` / `niflheimd run` | Run the daemon (`-config` selects the file) |
+| `niflheimd restore` | Hand fan control back to the BMC; run by systemd after the service stops |
+| `niflheimd install -dry-run` | Show what `install` would do without doing it |
+| `niflheimd uninstall` | Remove the unit, rule and binary; keeps the configuration and the user |
+| `niflheimd version` | Print the version |
+
+Send `SIGHUP` (`systemctl reload niflheimd`) to reload curves, hysteresis, log
+level, dry-run and the IPMI command interval without a restart.
+
 ## Configuration
 
 niflheimd is configured with a YAML file. A complete example is in

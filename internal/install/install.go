@@ -81,6 +81,10 @@ func Install(o Options) error {
 		}
 	}
 
+	if o.DryRun {
+		o.say("\nDry run: nothing was changed.")
+		return nil
+	}
 	o.say("\nInstalled. Next steps:")
 	o.say("  1. Review %s", p.config)
 	o.say("  2. systemctl enable --now %s", unitName)
