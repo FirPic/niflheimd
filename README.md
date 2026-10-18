@@ -84,7 +84,7 @@ release, [build from source](#building).
 ## Configuration
 
 niflheimd is configured with a YAML file. A complete example is in
-[`config.yaml.example`](config.yaml.example). The core of it is a list of
+[`deploy/config.yaml.example`](deploy/config.yaml.example). The core of it is a list of
 sensors, each pointing at a named curve:
 
 ```yaml

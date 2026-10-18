@@ -1,0 +1,2 @@
+# Allow the niflheim group to use the IPMI device for sensor reads and the fail-safe
+KERNEL=="ipmi0", MODE="0660", GROUP="niflheim"

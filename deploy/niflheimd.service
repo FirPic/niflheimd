@@ -9,7 +9,7 @@ ExecStart=/usr/local/bin/niflheimd
 # Runs after the service stops for any reason (crash, SIGKILL, watchdog kill)
 # and hands fan control back to the BMC.
 ExecReload=/bin/kill -HUP $MAINPID
-ExecStopPost=/usr/local/bin/niflheimd-restore
+ExecStopPost=/usr/local/bin/niflheimd restore
 WatchdogSec=30
 User=niflheim
 Group=niflheim
