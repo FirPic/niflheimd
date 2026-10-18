@@ -1,5 +1,5 @@
-// Package vendor selects the fan controller matching the BMC's manufacturer.
-package vendor
+// Package fanctl selects the fan controller matching the BMC's manufacturer.
+package fanctl
 
 import (
 	"context"
