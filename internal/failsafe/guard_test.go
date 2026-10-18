@@ -28,3 +28,13 @@ func TestGuard_RestoresThenRepanics(t *testing.T) {
 		t.Errorf("calls = %d, want 1", f.calls)
 	}
 }
+
+func TestRestoreNow_UsesThePackagePolicy(t *testing.T) {
+	f := &fakeRestorer{}
+	if err := RestoreNow(f); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if f.calls != 1 || f.badCtx {
+		t.Errorf("calls = %d, badCtx = %v; want 1 call with a deadline context", f.calls, f.badCtx)
+	}
+}

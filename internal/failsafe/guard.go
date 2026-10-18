@@ -15,6 +15,11 @@ func Guard(r Restorer) {
 	if v == nil {
 		return
 	}
-	_ = RestoreWithRetry(r, restoreAttempts, restoreDelay, restoreTimeout)
+	_ = RestoreNow(r)
 	panic(v)
+}
+
+// RestoreNow restores auto mode with the package's retry policy.
+func RestoreNow(r Restorer) error {
+	return RestoreWithRetry(r, restoreAttempts, restoreDelay, restoreTimeout)
 }
