@@ -68,3 +68,21 @@ func TestReloadableChanged(t *testing.T) {
 		}
 	}
 }
+
+func TestWithReloadable_KeepsRestartOnlyKeys(t *testing.T) {
+	running, next := pair()
+	next.Curves["cpu"] = CurveDef{HardLimitCelsius: 75, Steps: map[int]int{40: 25, 70: 70}}
+	next.System.LogLevel = "debug"
+	next.System.TickIntervalSeconds = 99
+
+	got := WithReloadable(running, next)
+	if got.Curves["cpu"].HardLimitCelsius != 75 || got.System.LogLevel != "debug" {
+		t.Errorf("reloadable keys not taken from next: %+v", got.System)
+	}
+	if got.System.TickIntervalSeconds != running.System.TickIntervalSeconds {
+		t.Errorf("tick interval = %d, want the running value %d", got.System.TickIntervalSeconds, running.System.TickIntervalSeconds)
+	}
+	if running.System.LogLevel == "debug" {
+		t.Error("WithReloadable must not modify the running config")
+	}
+}

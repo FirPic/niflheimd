@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   vendor.
 - `sd_notify` support (`READY`, `WATCHDOG`, `STOPPING`).
 - Dry-run mode.
+- Configuration reload on SIGHUP (curves, hysteresis, log level, dry-run, IPMI
+  command interval); other changes are reported as needing a restart.
 - Chassis exhaust temperature read from the BMC's SDR over IPMI.
 
 ### Changed

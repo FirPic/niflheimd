@@ -72,10 +72,10 @@ func serve(configPath string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	return runDaemon(ctx, cfg)
+	return runDaemon(ctx, cfg, configPath)
 }
 
-func runDaemon(ctx context.Context, cfg *config.Config) error {
+func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error {
 	dev, err := openipmi.Open(ipmiDevice)
 	if err != nil {
 		return err
@@ -93,6 +93,13 @@ func runDaemon(ctx context.Context, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
+
+	reloads := make(chan daemon.Reload, 1)
+	deps.Reloads = reloads
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+	go watchReloads(ctx, hup, configPath, cfg, bus, reloads)
 
 	slog.Info("niflheimd starting", "version", version, "dry_run", cfg.System.DryRun)
 	return daemon.Run(ctx, deps)

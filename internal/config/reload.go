@@ -39,3 +39,15 @@ func ReloadableChanged(old, new *Config) bool {
 		old.System.DryRun != new.System.DryRun ||
 		old.IPMI.MinCommandIntervalMS != new.IPMI.MinCommandIntervalMS
 }
+
+// WithReloadable returns a copy of running whose reloadable settings come from
+// next. Restart-only settings keep their running values.
+func WithReloadable(running, next *Config) *Config {
+	out := *running
+	out.Curves = next.Curves
+	out.System.HysteresisPWMPercent = next.System.HysteresisPWMPercent
+	out.System.LogLevel = next.System.LogLevel
+	out.System.DryRun = next.System.DryRun
+	out.IPMI.MinCommandIntervalMS = next.IPMI.MinCommandIntervalMS
+	return &out
+}
