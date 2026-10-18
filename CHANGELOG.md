@@ -17,10 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   vendor.
 - `sd_notify` support (`READY`, `WATCHDOG`, `STOPPING`).
 - Dry-run mode.
+- Chassis exhaust temperature read from the BMC's SDR over IPMI.
 
 ### Changed
 - The daemon no longer shells out to `ipmitool`, `smartctl` or `sensors`.
 
 ### Known limitations
-- Disk and chassis-exhaust sensors are not implemented yet: the daemon
-  refuses to start if they are configured.
+- Disk sensors are not implemented yet: the daemon refuses to start if
+  `local_disks` is configured.

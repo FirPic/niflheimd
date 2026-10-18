@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/FirPic/niflheimd/internal/config"
+	"github.com/FirPic/niflheimd/internal/ipmibus"
 )
 
 func hwmonConfig(chip string) *config.Config {
@@ -37,12 +39,11 @@ func TestCheckSupported_RejectsDisks(t *testing.T) {
 	}
 }
 
-func TestCheckSupported_RejectsExhaust(t *testing.T) {
+func TestCheckSupported_AllowsExhaust(t *testing.T) {
 	cfg := hwmonConfig("coretemp")
 	cfg.Sensors.ChassisExhaust.SensorName = "Exhaust Temp"
-	err := checkSupported(cfg)
-	if err == nil || !strings.Contains(err.Error(), "chassis_exhaust") {
-		t.Errorf("err = %v, want an error naming chassis_exhaust", err)
+	if err := checkSupported(cfg); err != nil {
+		t.Errorf("unexpected error: %v", err)
 	}
 }
 
@@ -64,7 +65,7 @@ func TestBuildDeps_HwmonSensors(t *testing.T) {
 	root := t.TempDir()
 	writeChip(t, root, "hwmon0", "coretemp")
 
-	d, err := buildDeps(hwmonConfig("coretemp"), root, nil)
+	d, err := buildDeps(context.Background(), hwmonConfig("coretemp"), root, nil, nil)
 	if err != nil {
 		t.Fatalf("buildDeps: %v", err)
 	}
@@ -84,7 +85,42 @@ func TestBuildDeps_HwmonSensors(t *testing.T) {
 }
 
 func TestBuildDeps_MissingChipFails(t *testing.T) {
-	if _, err := buildDeps(hwmonConfig("coretemp"), t.TempDir(), nil); err == nil {
+	if _, err := buildDeps(context.Background(), hwmonConfig("coretemp"), t.TempDir(), nil, nil); err == nil {
 		t.Error("expected an error when the configured chip is absent, got nil")
+	}
+}
+
+type oneRecordBMC struct{}
+
+func (oneRecordBMC) Do(_ context.Context, _ ipmibus.Priority, req ipmibus.Request) (ipmibus.Response, error) {
+	switch {
+	case req.NetFn == 0x0A && req.Cmd == 0x22:
+		return ipmibus.Response{Data: []byte{0x01, 0x00}}, nil
+	case req.NetFn == 0x0A && req.Cmd == 0x23:
+		rec := make([]byte, 43+12)
+		rec[3], rec[4], rec[7], rec[20], rec[21], rec[24] = 0x01, byte(len(rec)-5), 0x04, 0, 1, 1
+		rec[42] = 0xC0 | 12
+		copy(rec[43:], "Exhaust Temp")
+		return ipmibus.Response{Data: append([]byte{0xFF, 0xFF}, rec...)}, nil
+	}
+	return ipmibus.Response{Data: []byte{30, 0x40, 0x00}}, nil
+}
+
+func TestBuildDeps_ExhaustSensor(t *testing.T) {
+	cfg := hwmonConfig("coretemp")
+	cfg.Sensors.ChassisExhaust = config.ChassisExhaustSensorConfig{PollSeconds: 7, SensorName: "Exhaust Temp", Curve: "cpu"}
+	root := t.TempDir()
+	writeChip(t, root, "hwmon0", "coretemp")
+
+	d, err := buildDeps(context.Background(), cfg, root, oneRecordBMC{}, nil)
+	if err != nil {
+		t.Fatalf("buildDeps: %v", err)
+	}
+	if len(d.Sensors) != 2 {
+		t.Fatalf("sensors = %d, want hwmon + exhaust", len(d.Sensors))
+	}
+	spec := d.Sensors[1]
+	if spec.Sensor.Name() != "chassis_exhaust" || spec.Interval != 7*time.Second || spec.Window != 1 {
+		t.Errorf("exhaust spec = %+v, want chassis_exhaust, 7s, window 1", spec)
 	}
 }

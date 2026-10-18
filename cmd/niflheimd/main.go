@@ -89,7 +89,7 @@ func runDaemon(ctx context.Context, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	deps, err := buildDeps(cfg, hwmonRoot, fan)
+	deps, err := buildDeps(ctx, cfg, hwmonRoot, bus, fan)
 	if err != nil {
 		return err
 	}
