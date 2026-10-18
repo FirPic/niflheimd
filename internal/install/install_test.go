@@ -1,0 +1,192 @@
+package install
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/FirPic/niflheimd/deploy"
+)
+
+type fakeSys struct{ calls []string }
+
+func (f *fakeSys) EnsureUser(name string) error { f.calls = append(f.calls, "user "+name); return nil }
+func (f *fakeSys) Run(name string, args ...string) error {
+	f.calls = append(f.calls, name+" "+strings.Join(args, " "))
+	return nil
+}
+func (f *fakeSys) Chown(path, user string) error {
+	f.calls = append(f.calls, "chown "+user+" "+path)
+	return nil
+}
+
+func fakeExecutable(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "niflheimd-src")
+	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func options(t *testing.T, root string, sys *fakeSys) (Options, *bytes.Buffer) {
+	t.Helper()
+	var out bytes.Buffer
+	return Options{
+		Root:       root,
+		Executable: fakeExecutable(t, "binary v1"),
+		Out:        &out,
+		Sys:        sys,
+		Geteuid:    func() int { return 0 },
+	}, &out
+}
+
+func mode(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat %s: %v", path, err)
+	}
+	return info.Mode().Perm()
+}
+
+func TestInstall_WritesFiles(t *testing.T) {
+	root := t.TempDir()
+	o, _ := options(t, root, &fakeSys{})
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+
+	want := map[string]os.FileMode{
+		"usr/local/bin/niflheimd":                 0o755,
+		"etc/niflheimd/config.yaml":               0o640,
+		"etc/systemd/system/niflheimd.service":    0o644,
+		"etc/udev/rules.d/99-niflheim-ipmi.rules": 0o644,
+	}
+	for rel, m := range want {
+		if got := mode(t, filepath.Join(root, rel)); got != m {
+			t.Errorf("%s mode = %v, want %v", rel, got, m)
+		}
+	}
+	if got := mode(t, filepath.Join(root, "etc/niflheimd")); got != 0o750 {
+		t.Errorf("config dir mode = %v, want 0750", got)
+	}
+
+	bin, _ := os.ReadFile(filepath.Join(root, "usr/local/bin/niflheimd"))
+	unit, _ := os.ReadFile(filepath.Join(root, "etc/systemd/system/niflheimd.service"))
+	if string(bin) != "binary v1" || !bytes.Equal(unit, deploy.Service) {
+		t.Error("installed binary or unit does not match the sources")
+	}
+}
+
+func TestInstall_PreservesExistingConfig(t *testing.T) {
+	root := t.TempDir()
+	o, _ := options(t, root, &fakeSys{})
+	if err := Install(o); err != nil {
+		t.Fatalf("first Install: %v", err)
+	}
+	cfg := filepath.Join(root, "etc/niflheimd/config.yaml")
+	if err := os.WriteFile(cfg, []byte("my settings"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	unit := filepath.Join(root, "etc/systemd/system/niflheimd.service")
+	if err := os.WriteFile(unit, []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Install(o); err != nil {
+		t.Fatalf("second Install: %v", err)
+	}
+	if got, _ := os.ReadFile(cfg); string(got) != "my settings" {
+		t.Errorf("config = %q, want it untouched", got)
+	}
+	if got, _ := os.ReadFile(unit); !bytes.Equal(got, deploy.Service) {
+		t.Error("unit was not refreshed")
+	}
+}
+
+func TestInstall_NonRootRefused(t *testing.T) {
+	sys := &fakeSys{}
+	o, out := options(t, "/", sys)
+	o.Geteuid = func() int { return 1000 }
+
+	err := Install(o)
+	if err == nil || !strings.Contains(err.Error(), "root") {
+		t.Fatalf("err = %v, want an error mentioning root", err)
+	}
+	if len(sys.calls) != 0 || out.Len() != 0 {
+		t.Errorf("calls = %v, output = %q; want nothing done before the check", sys.calls, out.String())
+	}
+}
+
+func TestInstall_StagingRootRunsNoSystemCommands(t *testing.T) {
+	sys := &fakeSys{}
+	o, _ := options(t, t.TempDir(), sys)
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if len(sys.calls) != 0 {
+		t.Errorf("system calls = %v, want none for a staging root", sys.calls)
+	}
+}
+
+func TestInstall_DryRunWritesNothing(t *testing.T) {
+	root := t.TempDir()
+	o, out := options(t, root, &fakeSys{})
+	o.DryRun = true
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Errorf("dry-run created %d entries in the root", len(entries))
+	}
+	for _, rel := range []string{"usr/local/bin/niflheimd", "etc/niflheimd/config.yaml", "niflheimd.service", "99-niflheim-ipmi.rules"} {
+		if !strings.Contains(out.String(), rel) {
+			t.Errorf("output does not mention %s:\n%s", rel, out.String())
+		}
+	}
+}
+
+func TestInstall_SameFileNotTruncated(t *testing.T) {
+	root := t.TempDir()
+	dest := filepath.Join(root, "usr/local/bin/niflheimd")
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("installed binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := options(t, root, &fakeSys{})
+	o.Executable = dest
+
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if got, _ := os.ReadFile(dest); string(got) != "installed binary" {
+		t.Errorf("binary = %q, want it untouched", got)
+	}
+}
+
+func TestUninstall_KeepsConfig(t *testing.T) {
+	root := t.TempDir()
+	o, _ := options(t, root, &fakeSys{})
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+
+	for i := 0; i < 2; i++ {
+		if err := Uninstall(o); err != nil {
+			t.Fatalf("Uninstall #%d: %v", i+1, err)
+		}
+	}
+	for _, rel := range []string{"usr/local/bin/niflheimd", "etc/systemd/system/niflheimd.service", "etc/udev/rules.d/99-niflheim-ipmi.rules"} {
+		if _, err := os.Stat(filepath.Join(root, rel)); !os.IsNotExist(err) {
+			t.Errorf("%s still exists after Uninstall", rel)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/niflheimd/config.yaml")); err != nil {
+		t.Errorf("config was removed: %v", err)
+	}
+}
