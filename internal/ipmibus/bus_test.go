@@ -145,3 +145,77 @@ func TestBus_ContextCancelledWhileQueued(t *testing.T) {
 		t.Errorf("sent = %+v, want only the first request", got)
 	}
 }
+
+func TestBus_HighPriorityJumpsQueue(t *testing.T) {
+	ft := newFakeTransport()
+	ft.gate = make(chan struct{})
+	b := New(ft, 0)
+	defer b.Close()
+
+	submit := func(p Priority, cmd byte) {
+		go func() { _, _ = b.Do(context.Background(), p, Request{Cmd: cmd}) }()
+		time.Sleep(30 * time.Millisecond)
+	}
+	submit(Normal, 1)
+	<-ft.entered
+	submit(Normal, 2)
+	submit(Normal, 3)
+	submit(High, 4)
+
+	for i := 0; i < 4; i++ {
+		ft.gate <- struct{}{}
+		if i < 3 {
+			<-ft.entered
+		}
+	}
+
+	var got []byte
+	for _, r := range ft.sent() {
+		got = append(got, r.Cmd)
+	}
+	if want := []byte{1, 4, 2, 3}; string(got) != string(want) {
+		t.Errorf("send order = %v, want %v", got, want)
+	}
+}
+
+func TestBus_CloseFailsQueuedRequests(t *testing.T) {
+	ft := newFakeTransport()
+	ft.gate = make(chan struct{})
+	b := New(ft, 0)
+
+	go func() { _, _ = b.Do(context.Background(), Normal, Request{Cmd: 1}) }()
+	<-ft.entered
+
+	queued := make(chan error, 1)
+	go func() {
+		_, err := b.Do(context.Background(), Normal, Request{Cmd: 2})
+		queued <- err
+	}()
+	time.Sleep(30 * time.Millisecond)
+
+	closed := make(chan struct{})
+	go func() { b.Close(); close(closed) }()
+
+	select {
+	case err := <-queued:
+		if !errors.Is(err, ErrClosed) {
+			t.Errorf("queued err = %v, want ErrClosed", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("queued Do did not return after Close")
+	}
+	ft.gate <- struct{}{}
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close did not return")
+	}
+}
+
+func TestBus_DoAfterClose(t *testing.T) {
+	b := New(newFakeTransport(), 0)
+	b.Close()
+	if _, err := b.Do(context.Background(), Normal, Request{}); !errors.Is(err, ErrClosed) {
+		t.Errorf("err = %v, want ErrClosed", err)
+	}
+}

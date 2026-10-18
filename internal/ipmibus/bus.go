@@ -67,7 +67,8 @@ type Bus struct {
 
 	mu     sync.Mutex
 	cond   *sync.Cond
-	queue  []*pending
+	high   []*pending
+	normal []*pending
 	closed bool
 	done   chan struct{}
 }
@@ -103,23 +104,24 @@ func (b *Bus) Close() {
 	b.mu.Lock()
 	if !b.closed {
 		b.closed = true
-		for _, pd := range b.queue {
-			pd.reply <- result{err: ErrClosed}
-		}
-		b.queue = nil
+		b.failQueued()
 		b.cond.Broadcast()
 	}
 	b.mu.Unlock()
 	<-b.done
 }
 
-func (b *Bus) enqueue(_ Priority, pd *pending) error {
+func (b *Bus) enqueue(p Priority, pd *pending) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return ErrClosed
 	}
-	b.queue = append(b.queue, pd)
+	if p == High {
+		b.high = append(b.high, pd)
+	} else {
+		b.normal = append(b.normal, pd)
+	}
 	b.cond.Signal()
 	return nil
 }
@@ -127,15 +129,27 @@ func (b *Bus) enqueue(_ Priority, pd *pending) error {
 func (b *Bus) next() *pending {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for !b.closed && len(b.queue) == 0 {
+	for !b.closed && len(b.high)+len(b.normal) == 0 {
 		b.cond.Wait()
 	}
 	if b.closed {
 		return nil
 	}
-	pd := b.queue[0]
-	b.queue = b.queue[1:]
+	if len(b.high) > 0 {
+		pd := b.high[0]
+		b.high = b.high[1:]
+		return pd
+	}
+	pd := b.normal[0]
+	b.normal = b.normal[1:]
 	return pd
+}
+
+func (b *Bus) failQueued() {
+	for _, pd := range append(b.high, b.normal...) {
+		pd.reply <- result{err: ErrClosed}
+	}
+	b.high, b.normal = nil, nil
 }
 
 func (b *Bus) run() {
