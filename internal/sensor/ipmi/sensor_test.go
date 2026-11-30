@@ -7,6 +7,8 @@ import (
 
 	"github.com/FirPic/niflheimd/internal/config"
 	"github.com/FirPic/niflheimd/internal/ipmibus"
+
+	"github.com/FirPic/niflheimd/internal/sensor/ipmi/ipmitest"
 )
 
 func exhaustConfig() config.ChassisExhaustSensorConfig {
@@ -15,7 +17,7 @@ func exhaustConfig() config.ChassisExhaustSensorConfig {
 
 func repoWith(m, b, rExp int, reading ipmibus.Response) *fakeSDR {
 	return &fakeSDR{
-		records:  [][]byte{fullRecord(0x04, "Exhaust Temp", m, b, 0, rExp, 0)},
+		records:  [][]byte{ipmitest.FullRecord(0x04, "Exhaust Temp", m, b, 0, rExp, 0)},
 		readings: map[byte]ipmibus.Response{0x04: reading},
 	}
 }

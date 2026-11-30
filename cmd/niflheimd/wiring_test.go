@@ -9,6 +9,7 @@ import (
 
 	"github.com/FirPic/niflheimd/internal/config"
 	"github.com/FirPic/niflheimd/internal/ipmibus"
+	"github.com/FirPic/niflheimd/internal/sensor/ipmi/ipmitest"
 )
 
 func hwmonConfig(chip string) *config.Config {
@@ -73,10 +74,7 @@ func (oneRecordBMC) Do(_ context.Context, _ ipmibus.Priority, req ipmibus.Reques
 	case req.NetFn == 0x0A && req.Cmd == 0x22:
 		return ipmibus.Response{Data: []byte{0x01, 0x00}}, nil
 	case req.NetFn == 0x0A && req.Cmd == 0x23:
-		rec := make([]byte, 48+12)
-		rec[3], rec[4], rec[7], rec[20], rec[21], rec[24] = 0x01, byte(len(rec)-5), 0x04, 0, 1, 1
-		rec[47] = 0xC0 | 12
-		copy(rec[48:], "Exhaust Temp")
+		rec := ipmitest.FullRecord(0x04, "Exhaust Temp", 1, 0, 0, 0, 0)
 		return ipmibus.Response{Data: append([]byte{0xFF, 0xFF}, rec...)}, nil
 	}
 	return ipmibus.Response{Data: []byte{30, 0x40, 0x00}}, nil

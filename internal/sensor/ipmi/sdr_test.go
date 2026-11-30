@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/FirPic/niflheimd/internal/ipmibus"
+
+	"github.com/FirPic/niflheimd/internal/sensor/ipmi/ipmitest"
 )
 
 // fakeSDR serves a small SDR repository and sensor readings.
@@ -57,12 +59,12 @@ func (f *fakeSDR) getSDR(data []byte) (ipmibus.Response, error) {
 }
 
 func threeRecords() [][]byte {
-	other := fullRecord(0x01, "Other", 1, 0, 0, 0, 0)
+	other := ipmitest.FullRecord(0x01, "Other", 1, 0, 0, 0, 0)
 	other[3] = 0x02
 	return [][]byte{
 		other,
-		fullRecord(0x02, "Inlet Temp", 1, 0, 0, 0, 0),
-		fullRecord(0x04, "Exhaust Temp", 1, 0, 0, 0, 0),
+		ipmitest.FullRecord(0x02, "Inlet Temp", 1, 0, 0, 0, 0),
+		ipmitest.FullRecord(0x04, "Exhaust Temp", 1, 0, 0, 0, 0),
 	}
 }
 
@@ -99,7 +101,7 @@ func TestFindSensor_Loop(t *testing.T) {
 
 func TestFindSensor_StopsEarly(t *testing.T) {
 	fs := &fakeSDR{records: threeRecords()}
-	fs.records[0] = fullRecord(0x01, "Exhaust Temp", 1, 0, 0, 0, 0)
+	fs.records[0] = ipmitest.FullRecord(0x01, "Exhaust Temp", 1, 0, 0, 0, 0)
 	if _, err := findSensor(context.Background(), fs, "Exhaust Temp"); err != nil {
 		t.Fatalf("findSensor: %v", err)
 	}
