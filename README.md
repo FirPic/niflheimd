@@ -76,6 +76,10 @@ daemon refuses to start and never sends a fan command.
 
 Linux only.
 
+niflheimd does not arm the BMC watchdog. If the operating system freezes while
+the fans are in manual mode, nothing in this software hands them back: the
+BMC's own thermal protection is the last resort.
+
 ### Disks
 
 Disk temperatures come from the kernel's `drivetemp` module (`modprobe

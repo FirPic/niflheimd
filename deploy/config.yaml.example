@@ -10,7 +10,6 @@ startup:
 
 failsafe:
   watchdog_timeout_seconds: 15
-  ipmi_watchdog_timeout_seconds: 30
 
 ipmi:
   min_command_interval_ms: 250
@@ -67,6 +66,3 @@ curves:
       30: 20
       40: 30
       50: 60
-
-control_socket:
-  path: "/run/niflheimd/control.sock"

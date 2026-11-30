@@ -138,9 +138,6 @@ func (c *Config) Validate() error {
 	if c.Failsafe.WatchdogTimeoutSeconds <= 0 {
 		return fmt.Errorf("failsafe.watchdog_timeout_seconds must be > 0")
 	}
-	if c.Failsafe.IPMIWatchdogTimeoutSeconds <= 0 {
-		return fmt.Errorf("failsafe.ipmi_watchdog_timeout_seconds must be > 0")
-	}
 	if c.IPMI.MinCommandIntervalMS < 0 {
 		return fmt.Errorf("ipmi.min_command_interval_ms cannot be negative")
 	}
@@ -161,9 +158,6 @@ func (c *Config) Validate() error {
 	}
 	if len(c.Sensors.Hwmon) == 0 && len(c.Sensors.LocalDisks.Devices) == 0 && c.Sensors.ChassisExhaust.SensorName == "" {
 		return fmt.Errorf("sensors: at least one sensor must be configured")
-	}
-	if c.ControlSocket.Path == "" {
-		return fmt.Errorf("control_socket.path must not be empty")
 	}
 	return nil
 }
@@ -329,4 +323,17 @@ func VendorOverride(path string) string {
 	// A type error elsewhere still leaves the vendor decoded.
 	_ = yaml.Unmarshal(data, &cfg)
 	return cfg.IPMI.Vendor
+}
+
+// Deprecated lists the keys present in the file that nothing uses. They are
+// still accepted so that an installed configuration keeps loading.
+func (c *Config) Deprecated() []string {
+	var keys []string
+	if c.Failsafe.IPMIWatchdogTimeoutSeconds != 0 {
+		keys = append(keys, "failsafe.ipmi_watchdog_timeout_seconds")
+	}
+	if c.ControlSocket.Path != "" {
+		keys = append(keys, "control_socket")
+	}
+	return keys
 }

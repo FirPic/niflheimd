@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -196,5 +197,22 @@ func TestLoad_EmptyFile(t *testing.T) {
 	}
 	if _, err := Load(path); err != nil {
 		t.Errorf("Load: %v, want nil (Validate reports what is missing)", err)
+	}
+}
+
+func TestDeprecatedKeys(t *testing.T) {
+	cfg := validConfig()
+	cfg.Failsafe.IPMIWatchdogTimeoutSeconds, cfg.ControlSocket.Path = 0, ""
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("Validate: %v, want the unused keys to be optional", err)
+	}
+	if got := cfg.Deprecated(); len(got) != 0 {
+		t.Errorf("Deprecated = %v, want none", got)
+	}
+
+	cfg.Failsafe.IPMIWatchdogTimeoutSeconds, cfg.ControlSocket.Path = 30, "/run/x.sock"
+	want := []string{"failsafe.ipmi_watchdog_timeout_seconds", "control_socket"}
+	if got := cfg.Deprecated(); !slices.Equal(got, want) {
+		t.Errorf("Deprecated = %v, want %v", got, want)
 	}
 }

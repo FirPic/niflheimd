@@ -83,6 +83,7 @@ func serve(configPath string) error {
 	if _, err := logger.InitLogger(cfg.System.LogLevel, cfg.System.LogFile); err != nil {
 		return fmt.Errorf("init logger: %w", err)
 	}
+	warnDeprecated(cfg)
 
 	lock, err := daemon.AcquireLock(lockPath)
 	if err != nil {
@@ -126,4 +127,10 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 
 	slog.Info("niflheimd starting", "version", version, "dry_run", cfg.System.DryRun)
 	return daemon.Run(ctx, deps)
+}
+
+func warnDeprecated(cfg *config.Config) {
+	if keys := cfg.Deprecated(); len(keys) > 0 {
+		slog.Warn("these settings do nothing and can be removed", "keys", keys)
+	}
 }

@@ -29,8 +29,7 @@ func TestRestartKeys_Several(t *testing.T) {
 	a, b := pair()
 	b.System.TickIntervalSeconds = 10
 	b.IPMI.Vendor = "dell"
-	b.ControlSocket.Path = "/run/other.sock"
-	want := []string{"control_socket.path", "ipmi.vendor", "system.tick_interval_seconds"}
+	want := []string{"ipmi.vendor", "system.tick_interval_seconds"}
 	if got := RestartKeys(a, b); !slices.Equal(got, want) {
 		t.Errorf("RestartKeys = %v, want %v", got, want)
 	}
