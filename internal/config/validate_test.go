@@ -170,3 +170,17 @@ func TestValidate_DisksNeedPollSecondsAndKnownCurve(t *testing.T) {
 		t.Error("negative idle_after_seconds: expected an error, got nil")
 	}
 }
+
+func TestValidate_LogLevel(t *testing.T) {
+	cfg := validConfig()
+	cfg.System.LogLevel = "verbose"
+	if err := cfg.Validate(); err == nil {
+		t.Error("unknown log_level: expected an error, got nil")
+	}
+	for _, level := range []string{"", "debug", "INFO", "warn", "error"} {
+		cfg.System.LogLevel = level
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("log_level %q: %v, want valid", level, err)
+		}
+	}
+}

@@ -3,27 +3,14 @@ package logger
 import (
 	"log/slog"
 	"os"
-	"strings"
 )
 
 var levelVar slog.LevelVar
 
-func parseLevel(s string) slog.Level {
-	switch strings.ToLower(s) {
-	case "debug":
-		return slog.LevelDebug
-	case "warn":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
-	}
-}
-
 // SetLevel changes the level of the logger created by InitLogger.
 func SetLevel(level string) {
-	levelVar.Set(parseLevel(level))
+	parsed, _ := ParseLevel(level)
+	levelVar.Set(parsed)
 }
 
 // InitLogger initializes the global structured logger.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 
+	"github.com/FirPic/niflheimd/internal/logger"
 	"gopkg.in/yaml.v3"
 )
 
@@ -140,6 +141,9 @@ func (c *Config) Validate() error {
 	}
 	if c.IPMI.MinCommandIntervalMS < 0 {
 		return fmt.Errorf("ipmi.min_command_interval_ms cannot be negative")
+	}
+	if _, ok := logger.ParseLevel(c.System.LogLevel); !ok {
+		return fmt.Errorf("system.log_level %q is unknown (debug, info, warn or error)", c.System.LogLevel)
 	}
 	if err := validateCurves(c.Curves); err != nil {
 		return err
