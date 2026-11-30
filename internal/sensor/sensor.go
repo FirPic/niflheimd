@@ -9,7 +9,8 @@ import (
 type Reading struct {
 	SensorName string
 	CurveName  string
-	Value      int
+	Value      int // moving average, drives the curves
+	Raw        int // last measurement, checked against the hard limit
 	Timestamp  time.Time
 }
 

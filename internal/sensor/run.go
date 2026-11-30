@@ -41,6 +41,7 @@ func pollOnce(ctx context.Context, s Sensor, avg *engine.SMA, out chan<- Reading
 		SensorName: s.Name(),
 		CurveName:  s.CurveName(),
 		Value:      avg.GetAverage(),
+		Raw:        value,
 		Timestamp:  time.Now(),
 	}
 	select {

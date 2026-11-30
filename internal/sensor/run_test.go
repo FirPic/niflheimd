@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/FirPic/niflheimd/internal/engine"
 )
 
 type scriptedSensor struct {
@@ -99,3 +101,20 @@ func TestRun_StopsOnContextCancel(t *testing.T) {
 		t.Fatal("Run did not return after cancel")
 	}
 }
+
+func TestPollOnce_CarriesRawAndSmoothedValues(t *testing.T) {
+	out := make(chan Reading, 1)
+	avg := engine.NewSMA(2)
+	avg.Add(40)
+	pollOnce(context.Background(), &fixedSensor{value: 90}, avg, out)
+
+	if r := <-out; r.Value != 65 || r.Raw != 90 {
+		t.Errorf("Value/Raw = %d/%d, want 65/90", r.Value, r.Raw)
+	}
+}
+
+type fixedSensor struct{ value int }
+
+func (s *fixedSensor) Name() string                      { return "fixed" }
+func (s *fixedSensor) CurveName() string                 { return "cpu" }
+func (s *fixedSensor) Poll(context.Context) (int, error) { return s.value, nil }

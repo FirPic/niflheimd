@@ -3,6 +3,7 @@ package aggregator
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -317,5 +318,27 @@ func TestAggregator_SetHardLimits(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("expected a hard_limit emergency after lowering the limit")
+	}
+}
+
+// A spike must not be averaged away before the hard limit sees it.
+func TestAggregator_Run_HardLimitUsesTheRawValue(t *testing.T) {
+	agg := New()
+	readings := make(chan sensor.Reading, 1)
+	emergency := make(chan EmergencyReason, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go agg.Run(ctx, readings, []string{"cpu_package"}, map[string]int{"cpu": 80}, time.Second, 10*time.Millisecond, emergency)
+
+	readings <- sensor.Reading{SensorName: "cpu_package", CurveName: "cpu", Value: 63, Raw: 95, Timestamp: time.Now()}
+
+	select {
+	case reason := <-emergency:
+		if reason.Kind != "hard_limit" || !strings.Contains(reason.Detail, "95") {
+			t.Errorf("unexpected emergency: %+v", reason)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected a hard_limit emergency on the raw value")
 	}
 }

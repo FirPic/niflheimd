@@ -117,13 +117,15 @@ func (a *Aggregator) handleReading(r sensor.Reading, lastSeen map[string]time.Ti
 	lastSeen[r.SensorName] = r.Timestamp
 
 	limit, ok := a.hardLimit(r.CurveName)
-	if !ok || r.Value < limit {
+	// Whichever of the measurement and its average is higher counts.
+	temp := max(r.Value, r.Raw)
+	if !ok || temp < limit {
 		return
 	}
 	sendEmergency(emergency, EmergencyReason{
 		Kind:   "hard_limit",
 		Sensor: r.SensorName,
-		Detail: fmt.Sprintf("%s reached %d, hard limit is %d", r.SensorName, r.Value, limit),
+		Detail: fmt.Sprintf("%s reached %d, hard limit is %d", r.SensorName, temp, limit),
 	})
 }
 
