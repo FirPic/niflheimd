@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/FirPic/niflheimd/internal/config"
@@ -38,6 +39,10 @@ func buildDeps(ctx context.Context, cfg *config.Config, hwmonRoot string, bus ip
 	}
 	specs = append(specs, disks...)
 
+	if err := checkUniqueNames(specs); err != nil {
+		return daemon.Deps{}, err
+	}
+
 	return daemon.Deps{
 		Fan:           fan,
 		Sensors:       specs,
@@ -66,4 +71,18 @@ func exhaustSpec(ctx context.Context, cfg *config.Config, bus ipmibus.Commander)
 		Interval: time.Duration(exhaust.PollSeconds) * time.Second,
 		Window:   1,
 	}}, nil
+}
+
+// checkUniqueNames rejects sensors sharing a name: their readings would
+// overwrite each other and stabilization would never complete.
+func checkUniqueNames(specs []daemon.SensorSpec) error {
+	seen := make(map[string]bool, len(specs))
+	for _, spec := range specs {
+		name := spec.Sensor.Name()
+		if seen[name] {
+			return fmt.Errorf("sensors: two sensors are named %q (same disk listed twice, or a reserved name)", name)
+		}
+		seen[name] = true
+	}
+	return nil
 }

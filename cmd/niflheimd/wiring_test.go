@@ -100,3 +100,15 @@ func TestBuildDeps_ExhaustSensor(t *testing.T) {
 		t.Errorf("exhaust spec = %+v, want chassis_exhaust, 7s, window 1", spec)
 	}
 }
+
+func TestBuildDeps_DuplicateRuntimeNameFails(t *testing.T) {
+	cfg := hwmonConfig("coretemp")
+	cfg.Sensors.Hwmon[0].Name = "chassis_exhaust"
+	cfg.Sensors.ChassisExhaust = config.ChassisExhaustSensorConfig{PollSeconds: 7, SensorName: "Exhaust Temp", Curve: "cpu"}
+	root := t.TempDir()
+	writeChip(t, root, "hwmon0", "coretemp")
+
+	if _, err := buildDeps(context.Background(), cfg, root, oneRecordBMC{}, nil); err == nil {
+		t.Error("two sensors named chassis_exhaust: expected an error, got nil")
+	}
+}

@@ -157,7 +157,7 @@ func (c *Config) Validate() error {
 	if err := validateChassisExhaust(c.Sensors.ChassisExhaust, c.Curves); err != nil {
 		return err
 	}
-	if err := validateUniqueSensorNames(c.Sensors); err != nil {
+	if err := validateUniqueSensorNames(c.Sensors.Hwmon); err != nil {
 		return err
 	}
 	if len(c.Sensors.Hwmon) == 0 && !c.Sensors.LocalDisks.Enabled() && c.Sensors.ChassisExhaust.SensorName == "" {
@@ -166,24 +166,15 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-func validateUniqueSensorNames(sensors SensorsConfig) error {
+// validateUniqueSensorNames covers the names the file chooses; buildDeps
+// checks the runtime names, which only exist once disks are resolved.
+func validateUniqueSensorNames(sensors []HwmonSensorConfig) error {
 	seen := make(map[string]bool)
-	for _, h := range sensors.Hwmon {
+	for _, h := range sensors {
 		if seen[h.Name] {
 			return fmt.Errorf("sensors: duplicate sensor name %q", h.Name)
 		}
 		seen[h.Name] = true
-	}
-	for _, d := range sensors.LocalDisks.Devices {
-		if seen[d.Path] {
-			return fmt.Errorf("sensors: duplicate sensor name %q", d.Path)
-		}
-		seen[d.Path] = true
-	}
-	if sensors.ChassisExhaust.SensorName != "" {
-		if seen[sensors.ChassisExhaust.SensorName] {
-			return fmt.Errorf("sensors: duplicate sensor name %q", sensors.ChassisExhaust.SensorName)
-		}
 	}
 	return nil
 }
