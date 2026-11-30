@@ -16,16 +16,30 @@ type Restorer interface {
 // attempts times. Each attempt has its own timeout and never inherits a
 // caller's context, which may already be cancelled during shutdown.
 func RestoreWithRetry(r Restorer, attempts int, delay, timeout time.Duration) error {
+	err := retry(attempts, delay, func() (bool, error) {
+		err := restoreOnce(r, timeout)
+		return err != nil, err
+	})
+	if err != nil {
+		return fmt.Errorf("restore auto mode failed after %d attempts: %w", attempts, err)
+	}
+	return nil
+}
+
+// retry calls fn until it says not to try again or attempts run out, waiting
+// delay in between, and returns its last error.
+func retry(attempts int, delay time.Duration, fn func() (again bool, err error)) error {
+	var again bool
 	var err error
 	for i := 0; i < attempts; i++ {
 		if i > 0 {
 			time.Sleep(delay)
 		}
-		if err = restoreOnce(r, timeout); err == nil {
-			return nil
+		if again, err = fn(); !again {
+			break
 		}
 	}
-	return fmt.Errorf("restore auto mode failed after %d attempts: %w", attempts, err)
+	return err
 }
 
 func restoreOnce(r Restorer, timeout time.Duration) error {

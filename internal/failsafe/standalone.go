@@ -32,17 +32,12 @@ func RestoreAuto(c ipmibus.Commander, vendorOverride string) error {
 // the restore itself. An unsupported vendor is a definitive answer.
 func detectWithRetry(c ipmibus.Commander, vendorOverride string) (fanctl.FanController, error) {
 	var fan fanctl.FanController
-	var err error
-	for i := 0; i < restoreAttempts; i++ {
-		if i > 0 {
-			time.Sleep(restoreDelay)
-		}
+	err := retry(restoreAttempts, restoreDelay, func() (bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), detectTimeout)
+		defer cancel()
+		var err error
 		fan, err = fanctl.Detect(ctx, c, vendorOverride)
-		cancel()
-		if err == nil || errors.Is(err, fanctl.ErrUnsupportedVendor) {
-			break
-		}
-	}
+		return err != nil && !errors.Is(err, fanctl.ErrUnsupportedVendor), err
+	})
 	return fan, err
 }
