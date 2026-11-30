@@ -34,7 +34,6 @@ type Config struct {
 // only while the disk has recently been in use, so it does not wake it.
 type Sensor struct {
 	cfg      Config
-	chip     string
 	statPath string
 
 	mu         sync.Mutex
@@ -47,18 +46,24 @@ type Sensor struct {
 	activity   Activity
 }
 
-// New binds the disk to its drivetemp chip so a missing module fails at startup.
+// New checks the disk has a drivetemp chip so a missing module fails at startup.
 func New(cfg Config) (*Sensor, error) {
-	device := filepath.Join(cfg.SysRoot, "block", cfg.Name, "device")
-	chip, err := hwmon.FindChipForDevice(filepath.Join(cfg.SysRoot, "class", "hwmon"), "drivetemp", device)
-	if err != nil {
-		return nil, fmt.Errorf("disk %s: %w (is the drivetemp module loaded? try: modprobe drivetemp)", cfg.Name, err)
+	s := &Sensor{cfg: cfg, statPath: filepath.Join(cfg.SysRoot, "block", cfg.Name, "stat")}
+	if _, err := s.chip(); err != nil {
+		return nil, err
 	}
-	return &Sensor{
-		cfg:      cfg,
-		chip:     chip,
-		statPath: filepath.Join(cfg.SysRoot, "block", cfg.Name, "stat"),
-	}, nil
+	return s, nil
+}
+
+// chip looks the disk's drivetemp chip up on every call: hwmonN numbers are not
+// stable across module reloads or hotplug.
+func (s *Sensor) chip() (string, error) {
+	device := filepath.Join(s.cfg.SysRoot, "block", s.cfg.Name, "device")
+	chip, err := hwmon.FindChipForDevice(filepath.Join(s.cfg.SysRoot, "class", "hwmon"), "drivetemp", device)
+	if err != nil {
+		return "", fmt.Errorf("disk %s: %w (is the drivetemp module loaded? try: modprobe drivetemp)", s.cfg.Name, err)
+	}
+	return chip, nil
 }
 
 func (s *Sensor) Name() string      { return "disk_" + s.cfg.Name }
@@ -93,7 +98,11 @@ func (s *Sensor) Poll(_ context.Context) (int, error) {
 		return s.value, nil
 	}
 
-	temp, err := hwmon.ReadTemperature(s.chip)
+	chip, err := s.chip()
+	if err != nil {
+		return 0, err
+	}
+	temp, err := hwmon.ReadTemperature(chip)
 	if err != nil {
 		return 0, fmt.Errorf("disk %s: %w", s.cfg.Name, err)
 	}

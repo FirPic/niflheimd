@@ -179,3 +179,30 @@ func TestPoll_ZeroIdleAfterAlwaysReads(t *testing.T) {
 		t.Errorf("Poll with IdleAfter 0 = %d, want 51 (gating disabled)", got)
 	}
 }
+
+// hwmonN numbers move on module reloads and hotplug.
+func TestPoll_FollowsARenumberedChip(t *testing.T) {
+	r := newRig(t, 0)
+	r.poll(t, 0)
+
+	chip := filepath.Dir(r.tempP)
+	moved := filepath.Join(filepath.Dir(chip), "hwmon7")
+	if err := os.Rename(chip, moved); err != nil {
+		t.Fatal(err)
+	}
+	// Another device's chip takes over the old number.
+	if err := os.MkdirAll(chip, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"name": "nvme\n", "temp1_input": "90000\n"} {
+		if err := os.WriteFile(filepath.Join(chip, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.tempP = filepath.Join(moved, "temp1_input")
+	r.setTemp(t, 41000)
+
+	if got := r.poll(t, time.Second); got != 41 {
+		t.Errorf("Poll = %d, want 41 from the renumbered chip", got)
+	}
+}
