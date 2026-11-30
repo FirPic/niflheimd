@@ -87,6 +87,7 @@ func Run(ctx context.Context, d Deps) error {
 	cancel()
 
 	if errors.Is(err, errStopped) {
+		s.notify("STOPPING=1")
 		err = nil
 	}
 	if rerr := failsafe.RestoreNow(s.restorer()); rerr != nil {
@@ -189,15 +190,8 @@ func (s *session) control(ctx context.Context) error {
 		}
 		s.notify("WATCHDOG=1")
 		if err := s.waitTick(ctx, loop, ticker.C); err != nil {
-			s.notifyIfStopped(err)
 			return err
 		}
-	}
-}
-
-func (s *session) notifyIfStopped(err error) {
-	if errors.Is(err, errStopped) {
-		s.notify("STOPPING=1")
 	}
 }
 
