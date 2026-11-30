@@ -2,7 +2,7 @@ system:
   tick_interval_seconds: 5
   hysteresis_pwm_percent: 4
   log_level: "info"
-  log_file: ""
+  log_file: ""   # empty: journal; a file must live in /var/log/niflheimd
   dry_run: false
 
 startup:

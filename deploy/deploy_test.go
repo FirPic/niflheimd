@@ -62,3 +62,23 @@ func TestServiceUnit_BoundsRestarts(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceUnit_Sandbox(t *testing.T) {
+	unit := string(Service)
+	for _, want := range []string{
+		"CapabilityBoundingSet=\n",
+		"ProtectSystem=strict",
+		"DevicePolicy=closed",
+		"DeviceAllow=/dev/ipmi0 rw",
+		"RestrictAddressFamilies=AF_UNIX",
+		"SystemCallFilter=@system-service",
+		"UMask=0077",
+	} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("unit does not contain %q", want)
+		}
+	}
+	if strings.Contains(unit, "CAP_SYS") {
+		t.Error("unit still grants a capability")
+	}
+}
