@@ -99,7 +99,8 @@ after `idle_after_seconds` without I/O. A disk is read once at startup.
 Disks behind a RAID controller (for example a PERC virtual disk) hide the
 physical drives: their temperature cannot be read and they are skipped, or
 rejected if you listed them explicitly. Put the controller in HBA mode to
-monitor them.
+monitor them. If `local_disks` is set and no disk can be read, the daemon
+refuses to start: remove the section if that is expected.
 
 ## Installation
 

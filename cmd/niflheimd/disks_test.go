@@ -105,9 +105,9 @@ func TestDiskSpecs_AutoModeNothingReadable(t *testing.T) {
 	h := newFakeHost(t)
 	h.addDisk(t, "sda", "DELL    ", "PERC H730P Mini", false)
 
-	specs, err := diskSpecs(disksConfig(), h.sys, h.dev)
-	if err != nil || len(specs) != 0 {
-		t.Errorf("specs = %v, err = %v; want no specs and no error", specs, err)
+	_, err := diskSpecs(disksConfig(), h.sys, h.dev)
+	if err == nil || !strings.Contains(err.Error(), "local_disks") {
+		t.Errorf("err = %v, want a refusal naming sensors.local_disks", err)
 	}
 }
 

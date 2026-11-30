@@ -11,7 +11,8 @@ import (
 )
 
 // diskSpecs builds the disk temperature sensors. Without a devices list every
-// detectable disk is used and the others are skipped with a warning; a
+// detectable disk is used, the others are skipped with a warning and none at
+// all is an error; a
 // device listed explicitly must be readable or the daemon refuses to start.
 func diskSpecs(cfg config.LocalDisksSensorConfig, sysRoot, devRoot string) ([]daemon.SensorSpec, error) {
 	if !cfg.Enabled() {
@@ -47,9 +48,10 @@ func autoDiskSpecs(cfg config.LocalDisksSensorConfig, sysRoot string) ([]daemon.
 		}
 		specs = append(specs, spec)
 	}
+	// Running on without them would leave the disks silently unwatched.
 	if len(specs) == 0 {
-		slog.Warn("no disk temperature is readable: running without a disk sensor " +
-			"(disks behind a RAID controller cannot be read; otherwise try: modprobe drivetemp)")
+		return nil, fmt.Errorf("sensors.local_disks: no disk temperature is readable; remove the section " +
+			"if the disks are behind a RAID controller, otherwise try: modprobe drivetemp")
 	}
 	return specs, nil
 }
