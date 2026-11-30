@@ -11,9 +11,8 @@ import (
 // temperatures, arbitrating between them and applying hysteresis.
 //
 // Arbiter is owned by a single goroutine (the control loop) and is not
-// safe for concurrent use. A config reload must construct a new Arbiter
-// and have the control loop swap its reference — never mutate a live
-// Arbiter's curves from another goroutine.
+// safe for concurrent use: a config reload goes through Reconfigure, called
+// from that same goroutine.
 type Arbiter struct {
 	curves       config.CurvesConfig
 	hysteresis   int
