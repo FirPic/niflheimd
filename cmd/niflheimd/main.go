@@ -13,6 +13,7 @@ import (
 
 	"github.com/FirPic/niflheimd/internal/config"
 	"github.com/FirPic/niflheimd/internal/daemon"
+	"github.com/FirPic/niflheimd/internal/failsafe"
 	"github.com/FirPic/niflheimd/internal/fanctl"
 	"github.com/FirPic/niflheimd/internal/ipmibus"
 	"github.com/FirPic/niflheimd/internal/ipmibus/openipmi"
@@ -118,7 +119,10 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
-	go watchReloads(ctx, hup, configPath, cfg, bus, reloads)
+	go func() {
+		defer failsafe.Guard(fan)
+		watchReloads(ctx, hup, configPath, cfg, bus, reloads)
+	}()
 
 	slog.Info("niflheimd starting", "version", version, "dry_run", cfg.System.DryRun)
 	return daemon.Run(ctx, deps)

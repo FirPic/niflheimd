@@ -79,6 +79,9 @@ func Run(ctx context.Context, d Deps) error {
 	s := &session{d: d, agg: aggregator.New(), emergencies: make(chan aggregator.EmergencyReason, 8)}
 	s.dryRun.Store(d.DryRun)
 	s.start(runCtx)
+	// The control loop runs on this goroutine. A panic in the bus worker cannot
+	// be handled here, the bus is what restores: ExecStopPost covers it.
+	defer failsafe.Guard(s.restorer())
 
 	err := s.lifecycle(ctx)
 	cancel()

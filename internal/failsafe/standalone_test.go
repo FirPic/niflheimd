@@ -61,3 +61,24 @@ func TestRestoreAuto_UnknownOverrideFallsBackToDetection(t *testing.T) {
 		t.Errorf("last request = %+v, want the Dell auto-mode command", last)
 	}
 }
+
+type busyCommander struct {
+	fakeCommander
+	busy int // requests that fail before the BMC answers
+}
+
+func (b *busyCommander) Do(ctx context.Context, p ipmibus.Priority, req ipmibus.Request) (ipmibus.Response, error) {
+	resp, err := b.fakeCommander.Do(ctx, p, req)
+	if b.busy > 0 {
+		b.busy--
+		return ipmibus.Response{}, &ipmibus.CompletionError{Code: 0xC0}
+	}
+	return resp, err
+}
+
+func TestRestoreAuto_RetriesDetection(t *testing.T) {
+	bc := &busyCommander{fakeCommander: fakeCommander{resp: deviceID(674)}, busy: 2}
+	if err := RestoreAuto(bc, ""); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
