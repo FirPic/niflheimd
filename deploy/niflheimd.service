@@ -1,5 +1,9 @@
 [Unit]
 Description=niflheimd fan controller
+# Each failure leaves the BMC in automatic mode. After three starts in ten
+# minutes, stay there: "systemctl reset-failed niflheimd" once fixed.
+StartLimitIntervalSec=10min
+StartLimitBurst=3
 After=network.target ipmi.service
 Requires=ipmi.service
 

@@ -53,3 +53,12 @@ func TestExampleConfigLoads(t *testing.T) {
 		t.Errorf("example config does not validate: %v", err)
 	}
 }
+
+func TestServiceUnit_BoundsRestarts(t *testing.T) {
+	unit, _, _ := strings.Cut(string(Service), "[Service]")
+	for _, want := range []string{"StartLimitIntervalSec=10min", "StartLimitBurst=3"} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("[Unit] does not contain %q", want)
+		}
+	}
+}
