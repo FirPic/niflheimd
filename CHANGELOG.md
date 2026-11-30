@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - `install.sh` is replaced by `niflheimd install`.
+- The unit has no capability left, a tighter sandbox and a bounded number of
+  restarts. The configuration belongs to `root`; `log_file` must live under
+  `/var/log/niflheimd`.
 - The daemon no longer shells out to `ipmitool`, `smartctl` or `sensors`.
 
 ### Known limitations
