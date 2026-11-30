@@ -19,6 +19,8 @@ type fakeFan struct {
 	probeErr error
 	pwmErr   error
 	pwmSeen  chan struct{}
+	pwmPanic bool
+	enterErr error
 }
 
 func newFakeFan() *fakeFan { return &fakeFan{pwmSeen: make(chan struct{}, 64)} }
@@ -38,11 +40,14 @@ func (f *fakeFan) Calls() []string {
 func (f *fakeFan) Probe(context.Context) error { f.record("Probe"); return f.probeErr }
 func (f *fakeFan) EnterManual(context.Context) error {
 	f.record("EnterManual")
-	return nil
+	return f.enterErr
 }
 func (f *fakeFan) RestoreAuto(context.Context) error { f.record("RestoreAuto"); return nil }
 func (f *fakeFan) SetPWM(_ context.Context, p int) error {
 	f.record(fmt.Sprintf("SetPWM(%d)", p))
+	if f.pwmPanic {
+		panic("boom")
+	}
 	f.pwmSeen <- struct{}{}
 	return f.pwmErr
 }
@@ -354,5 +359,59 @@ func TestRun_ReloadDuringStabilizationIsKept(t *testing.T) {
 	cancel()
 	if err := wait(t, done); err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+}
+
+func TestRun_PanicInControlLoopRestoresAuto(t *testing.T) {
+	fan := newFakeFan()
+	fan.pwmPanic = true
+	d := deps(fan, &notifications{}, fakeSensor{name: "cpu0", value: 60})
+
+	recovered := func() (v any) {
+		defer func() { v = recover() }()
+		_ = Run(context.Background(), d)
+		return nil
+	}()
+
+	if recovered != "boom" {
+		t.Fatalf("recovered %v, want the original panic", recovered)
+	}
+	if calls := fan.Calls(); calls[len(calls)-1] != "RestoreAuto" {
+		t.Errorf("calls = %v, want RestoreAuto last", calls)
+	}
+}
+
+// The BMC may have applied EnterManual even though the reply was lost.
+func TestRun_FailedSwitchToLiveRestoresAuto(t *testing.T) {
+	fan := newFakeFan()
+	fan.enterErr = errors.New("reply lost")
+	reloads := make(chan Reload, 1)
+	d := deps(fan, &notifications{}, fakeSensor{name: "cpu0", value: 60})
+	d.DryRun = true
+	d.Reloads = reloads
+	done := runAsync(context.Background(), d)
+
+	reloads <- Reload{Curves: steepCurves(80), HysteresisPWM: 4}
+	if err := wait(t, done); !errors.Is(err, fan.enterErr) {
+		t.Fatalf("err = %v, want it to wrap the EnterManual error", err)
+	}
+	calls := fan.Calls()
+	if calls[len(calls)-1] != "RestoreAuto" || !slices.Contains(calls, "EnterManual") {
+		t.Errorf("calls = %v, want RestoreAuto after EnterManual", calls)
+	}
+}
+
+func TestRun_StopDuringStabilizationNotifiesStopping(t *testing.T) {
+	n := &notifications{}
+	d := deps(newFakeFan(), n, fakeSensor{name: "cpu0", value: 60})
+	d.Stabilization = 500 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(5*time.Millisecond, cancel)
+
+	if err := wait(t, runAsync(ctx, d)); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := n.List(); !slices.Equal(got, []string{"STOPPING=1"}) {
+		t.Errorf("notifications = %v, want [STOPPING=1]", got)
 	}
 }

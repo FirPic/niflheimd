@@ -269,9 +269,11 @@ func (s *session) switchMode(ctx context.Context, toDryRun bool) error {
 	if err := s.d.Fan.Probe(ctx); err != nil {
 		return fmt.Errorf("switch to live control: probe: %w", err)
 	}
+	// Live from here on: the BMC may apply EnterManual even when the call
+	// fails, and the exit path must then restore auto mode.
+	s.dryRun.Store(false)
 	if err := s.d.Fan.EnterManual(ctx); err != nil {
 		return fmt.Errorf("switch to live control: %w", err)
 	}
-	s.dryRun.Store(false)
 	return nil
 }
