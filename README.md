@@ -80,6 +80,13 @@ niflheimd does not arm the BMC watchdog. If the operating system freezes while
 the fans are in manual mode, nothing in this software hands them back: the
 BMC's own thermal protection is the last resort.
 
+### Limits to know
+
+- A curve holds its last step until the hard limit, then hands the fans to the
+  BMC: it does not ramp to 100 % on its own. Add steps if you want it to.
+- An idle disk keeps its last temperature: neither the curve nor the hard limit
+  sees it warm up until it is used again.
+
 ### Disks
 
 Disk temperatures come from the kernel's `drivetemp` module (`modprobe
