@@ -366,3 +366,18 @@ func validatePollIntervals(s SensorsConfig, watchdogSeconds int) error {
 	}
 	return nil
 }
+
+// CurveNames lists the curve each configured sensor feeds.
+func (s SensorsConfig) CurveNames() []string {
+	var names []string
+	for _, h := range s.Hwmon {
+		names = append(names, h.Curve)
+	}
+	if s.LocalDisks.Enabled() {
+		names = append(names, s.LocalDisks.Curve)
+	}
+	if s.ChassisExhaust.SensorName != "" {
+		names = append(names, s.ChassisExhaust.Curve)
+	}
+	return names
+}

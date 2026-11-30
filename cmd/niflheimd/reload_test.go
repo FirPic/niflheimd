@@ -172,3 +172,16 @@ type syscallHUP struct{}
 
 func (syscallHUP) String() string { return "hangup" }
 func (syscallHUP) Signal()        {}
+
+// Running sensors keep their curve name until a restart.
+func TestLoadReload_CurveInUseCannotDisappear(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	writeConfig(t, path, yamlConfig(5, 20, ""))
+	current := loadCurrent(t, path)
+
+	renamed := strings.NewReplacer(`curve: "cpu"`, `curve: "processor"`, "\n  cpu:\n", "\n  processor:\n").Replace(yamlConfig(5, 20, ""))
+	writeConfig(t, path, renamed)
+	if _, _, err := loadReload(path, current); err == nil || !strings.Contains(err.Error(), "cpu") {
+		t.Errorf("err = %v, want it to name the curve still in use", err)
+	}
+}

@@ -26,6 +26,11 @@ func loadReload(path string, running *config.Config) (*config.Config, []string, 
 	if err := next.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("invalid configuration: %w", err)
 	}
+	for _, curve := range running.Sensors.CurveNames() {
+		if _, ok := next.Curves[curve]; !ok {
+			return nil, nil, fmt.Errorf("curve %q is used by a running sensor: removing or renaming it needs a restart", curve)
+		}
+	}
 	return next, config.RestartKeys(running, next), nil
 }
 
@@ -61,6 +66,7 @@ func reloadOnce(path string, running *config.Config, bus intervalSetter, out cha
 		slog.Warn("these settings changed but need a restart to apply", "keys", restart)
 	}
 
+	warnDeprecated(next)
 	logger.SetLevel(next.System.LogLevel)
 	bus.SetMinInterval(time.Duration(next.IPMI.MinCommandIntervalMS) * time.Millisecond)
 
