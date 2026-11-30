@@ -12,7 +12,7 @@ import (
 	"github.com/FirPic/niflheimd/internal/ipmibus/openipmi"
 )
 
-const restoreCommandInterval = 250 * time.Millisecond
+const restoreCommandInterval = config.DefaultMinCommandIntervalMS * time.Millisecond
 
 // runRestore hands fan control back to the BMC. systemd runs it after the
 // daemon stops, whatever the reason, so the only setting it takes from the

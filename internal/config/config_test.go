@@ -216,3 +216,13 @@ func TestDeprecatedKeys(t *testing.T) {
 		t.Errorf("Deprecated = %v, want %v", got, want)
 	}
 }
+
+func TestConfigExample_UsesTheDefaultCommandInterval(t *testing.T) {
+	cfg, err := Load("../../deploy/config.yaml.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.IPMI.MinCommandIntervalMS; got != DefaultMinCommandIntervalMS {
+		t.Errorf("example interval = %d, want %d", got, DefaultMinCommandIntervalMS)
+	}
+}

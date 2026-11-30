@@ -15,6 +15,8 @@ import (
 const (
 	defaultDiskIdleAfterSeconds = 600
 	maxStabilizationSeconds     = 60
+	// DefaultMinCommandIntervalMS paces commands sent without a configuration.
+	DefaultMinCommandIntervalMS = 250
 )
 
 type Config struct {
