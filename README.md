@@ -111,7 +111,7 @@ Other commands:
 | Command | What it does |
 | --- | --- |
 | `niflheimd` / `niflheimd run` | Run the daemon (`-config` selects the file) |
-| `niflheimd restore` | Hand fan control back to the BMC; run by systemd after the service stops |
+| `niflheimd restore` | Hand fan control back to the BMC; run by systemd after the service stops. Takes `ipmi.vendor` from the configuration (`-config`, `-vendor`) |
 | `niflheimd install -dry-run` | Show what `install` would do without doing it |
 | `niflheimd uninstall` | Remove the unit, rule and binary; keeps the configuration and the user |
 | `niflheimd version` | Print the version |
@@ -123,7 +123,8 @@ level, dry-run and the IPMI command interval without a restart.
 
 niflheimd is configured with a YAML file. A complete example is in
 [`deploy/config.yaml.example`](deploy/config.yaml.example). The core of it is a list of
-sensors, each pointing at a named curve:
+sensors, each pointing at a named curve. A hwmon sensor reads every chip with
+the given name and keeps the hottest (one `coretemp` per CPU socket):
 
 ```yaml
 sensors:

@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- `niflheimd` daemon: hwmon sensors, curve arbitration with hysteresis, and
+- `niflheimd` daemon: hwmon sensors (the hottest of all chips sharing a name,
+  so every CPU socket counts), curve arbitration with hysteresis, and
   fan control over local IPMI, with a stabilization phase before manual mode.
 - Fail-safe: the BMC's automatic mode is restored on errors, emergencies,
   signals and panics, and by `niflheimd restore` (run by systemd after the
@@ -21,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   command interval); other changes are reported as needing a restart.
 - `niflheimd install` and `niflheimd uninstall`, with the unit, udev rule and
   example configuration embedded in the binary.
-- `niflheimd restore` subcommand (replaces the separate restore executable).
+- `niflheimd restore` subcommand (replaces the separate restore executable). It
+  takes `ipmi.vendor` from the configuration and falls back to detection.
 - Chassis exhaust temperature read from the BMC's SDR over IPMI.
 - Disk temperatures through the kernel's `drivetemp` module, with automatic
   detection per disk, idle-aware reads that avoid waking sleeping disks, and

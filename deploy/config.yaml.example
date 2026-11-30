@@ -18,6 +18,8 @@ ipmi:
 
 sensors:
   hwmon:
+    # Every chip with that name is read and the hottest wins (one coretemp per
+    # CPU socket).
     - name: "cpu_package"
       chip: "coretemp"
       poll_seconds: 1
