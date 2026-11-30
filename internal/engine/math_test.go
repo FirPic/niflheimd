@@ -80,26 +80,3 @@ func TestInterpolate(t *testing.T) {
 		})
 	}
 }
-
-func TestMax(t *testing.T) {
-	tests := []struct {
-		name     string
-		a        int
-		b        int
-		expected int
-	}{
-		{"A > B", 10, 5, 10},
-		{"B > A", 5, 10, 10},
-		{"A == B", 5, 5, 5},
-		{"Negative values", -10, -5, -5},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := Max(tt.a, tt.b)
-			if result != tt.expected {
-				t.Errorf("Max(%d, %d) = %d; want %d", tt.a, tt.b, result, tt.expected)
-			}
-		})
-	}
-}

@@ -30,15 +30,6 @@ func RestartKeys(old, new *Config) []string {
 	return keys
 }
 
-// ReloadableChanged reports whether any setting a reload can apply differs.
-func ReloadableChanged(old, new *Config) bool {
-	return !reflect.DeepEqual(old.Curves, new.Curves) ||
-		old.System.HysteresisPWMPercent != new.System.HysteresisPWMPercent ||
-		old.System.LogLevel != new.System.LogLevel ||
-		old.System.DryRun != new.System.DryRun ||
-		old.IPMI.MinCommandIntervalMS != new.IPMI.MinCommandIntervalMS
-}
-
 // WithReloadable returns a copy of running whose reloadable settings come from
 // next. Restart-only settings keep their running values.
 func WithReloadable(running, next *Config) *Config {

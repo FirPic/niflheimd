@@ -14,21 +14,18 @@ import (
 // safe for concurrent use: a config reload goes through Reconfigure, called
 // from that same goroutine.
 type Arbiter struct {
-	curves       config.CurvesConfig
-	hysteresis   int
-	lastPWM      int
-	hysteresisFn func(currentPWM, newPWM int) int
+	curves     config.CurvesConfig
+	hysteresis int
+	lastPWM    int
 }
 
 // NewArbiter creates an Arbiter over the given named curves, using
 // hysteresisPercent as the minimum PWM drop required to apply a decrease.
 func NewArbiter(curves config.CurvesConfig, hysteresisPercent int) *Arbiter {
-	arb := &Arbiter{
+	return &Arbiter{
 		curves:     curves,
 		hysteresis: hysteresisPercent,
 	}
-	arb.hysteresisFn = arb.applyAsymmetricHysteresis
-	return arb
 }
 
 // CalculatePWM takes the worst temperature observed per curve (as produced
@@ -47,12 +44,12 @@ func (a *Arbiter) CalculatePWM(tempsByCurve map[string]int) (int, error) {
 		}
 		pwm := Interpolate(temp, curve.Steps)
 		slog.Debug("Calculated curve PWM", "curve", curveName, "temp", temp, "pwm", pwm)
-		arbitratedPWM = Max(arbitratedPWM, pwm)
+		arbitratedPWM = max(arbitratedPWM, pwm)
 	}
 
 	slog.Debug("Arbitrated PWM before hysteresis", "pwm", arbitratedPWM)
 
-	finalPWM := a.hysteresisFn(a.lastPWM, arbitratedPWM)
+	finalPWM := a.applyAsymmetricHysteresis(a.lastPWM, arbitratedPWM)
 	a.lastPWM = finalPWM
 
 	return finalPWM, nil

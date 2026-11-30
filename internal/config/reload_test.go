@@ -47,27 +47,6 @@ func TestRestartKeys_IgnoresReloadable(t *testing.T) {
 	}
 }
 
-func TestReloadableChanged(t *testing.T) {
-	cases := map[string]struct {
-		edit func(*Config)
-		want bool
-	}{
-		"curve step":    {func(c *Config) { c.Curves["cpu"].Steps[40] = 25 }, true},
-		"log level":     {func(c *Config) { c.System.LogLevel = "debug" }, true},
-		"dry run":       {func(c *Config) { c.System.DryRun = true }, true},
-		"hysteresis":    {func(c *Config) { c.System.HysteresisPWMPercent = 9 }, true},
-		"min interval":  {func(c *Config) { c.IPMI.MinCommandIntervalMS = 400 }, true},
-		"tick interval": {func(c *Config) { c.System.TickIntervalSeconds = 9 }, false},
-	}
-	for name, c := range cases {
-		a, b := pair()
-		c.edit(b)
-		if got := ReloadableChanged(a, b); got != c.want {
-			t.Errorf("%s: ReloadableChanged = %v, want %v", name, got, c.want)
-		}
-	}
-}
-
 func TestWithReloadable_KeepsRestartOnlyKeys(t *testing.T) {
 	running, next := pair()
 	next.Curves["cpu"] = CurveDef{HardLimitCelsius: 75, Steps: map[int]int{40: 25, 70: 70}}

@@ -57,18 +57,3 @@ func Interpolate(value int, curve map[int]int) int {
 	}
 	return y1 + ((value-x1)*(y2-y1))/(x2-x1)
 }
-
-// ANALYSE : Comparaison binaire O(1).
-/* @description : Fonction utilitaire pour sélectionner la valeur la plus haute entre deux entiers. Utile pour l'arbitrage entre les différents signaux PWM calculés (CPU, Disk, Exhaust).
-/* @param a : int - Première valeur entière à comparer.
-/* @param b : int - Deuxième valeur entière à comparer.
-/* @side_effects : Aucun
-/* @throws : Aucune
-/* @output max_value : int - Le nombre le plus grand des deux.
-*/
-func Max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
