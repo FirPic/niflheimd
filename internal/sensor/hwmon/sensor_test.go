@@ -91,3 +91,52 @@ func TestSensor_Poll_RecoversFromRenumberedChip(t *testing.T) {
 		t.Fatalf("got %d, %v; want 61, nil", got, err)
 	}
 }
+
+// A dual-socket server has one coretemp chip per CPU: the hottest one wins.
+func TestSensor_Poll_HottestOfSameNamedChips(t *testing.T) {
+	root := t.TempDir()
+	cpu0 := writeChip(t, root, "hwmon0", "coretemp")
+	cpu1 := writeChip(t, root, "hwmon1", "coretemp")
+	writeTempInput(t, cpu0, "temp1_input", "40000")
+	writeTempInput(t, cpu1, "temp1_input", "72000")
+	s, err := NewSensor(root, config.HwmonSensorConfig{Name: "cpu", Chip: "coretemp", Curve: "cpu"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := s.Poll(context.Background()); err != nil || got != 72 {
+		t.Fatalf("got %d, %v; want 72, nil", got, err)
+	}
+}
+
+// Losing sight of one CPU must silence the sensor, not hide that CPU.
+func TestSensor_Poll_FailsWhenOneChipIsLost(t *testing.T) {
+	cases := map[string]func(t *testing.T, chip string){
+		"chip gone": func(t *testing.T, chip string) {
+			if err := os.RemoveAll(chip); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"reading unreadable": func(t *testing.T, chip string) {
+			writeTempInput(t, chip, "temp1_input", "garbage")
+		},
+	}
+	for name, breakChip := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			cpu0 := writeChip(t, root, "hwmon0", "coretemp")
+			cpu1 := writeChip(t, root, "hwmon1", "coretemp")
+			writeTempInput(t, cpu0, "temp1_input", "40000")
+			writeTempInput(t, cpu1, "temp1_input", "50000")
+			s, err := NewSensor(root, config.HwmonSensorConfig{Name: "cpu", Chip: "coretemp", Curve: "cpu"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			breakChip(t, cpu1)
+			if got, err := s.Poll(context.Background()); err == nil {
+				t.Fatalf("got %d, nil; want an error", got)
+			}
+		})
+	}
+}

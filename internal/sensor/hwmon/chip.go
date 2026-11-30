@@ -14,13 +14,12 @@ import (
 
 var chipDirPattern = regexp.MustCompile(`^hwmon(\d+)$`)
 
-// FindChip searches root for an hwmon chip directory whose "name" file
-// matches chipName, and returns that directory's path. When several chips
-// share the name, the lowest-numbered hwmonN wins (hwmon2 before hwmon10).
-func FindChip(root string, chipName string) (string, error) {
+// chipDirs returns the paths under root in hwmon number order (hwmon2 before
+// hwmon10).
+func chipDirs(root string) ([]string, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return "", fmt.Errorf("failed to read hwmon root %s: %w", root, err)
+		return nil, fmt.Errorf("failed to read hwmon root %s: %w", root, err)
 	}
 
 	names := make([]string, 0, len(entries))
@@ -29,9 +28,24 @@ func FindChip(root string, chipName string) (string, error) {
 	}
 	sortByTrailingNumber(names, chipDirPattern)
 
+	for i, name := range names {
+		names[i] = filepath.Join(root, name)
+	}
+	return names, nil
+}
+
+// FindChips returns every hwmon chip directory under root whose "name" file
+// matches chipName, in hwmon number order. Several chips may share a name (one
+// coretemp per CPU socket). It returns an error when there is none.
+func FindChips(root string, chipName string) ([]string, error) {
+	dirs, err := chipDirs(root)
+	if err != nil {
+		return nil, err
+	}
+
+	var found []string
 	var readErrs []error
-	for _, dir := range names {
-		chipPath := filepath.Join(root, dir)
+	for _, chipPath := range dirs {
 		name, err := readChipName(chipPath)
 		if err != nil {
 			// A directory without a name file is not a chip; anything else
@@ -42,15 +56,18 @@ func FindChip(root string, chipName string) (string, error) {
 			continue
 		}
 		if name == chipName {
-			return chipPath, nil
+			found = append(found, chipPath)
 		}
+	}
+	if len(found) > 0 {
+		return found, nil
 	}
 
 	notFound := fmt.Errorf("hwmon chip %q not found under %s", chipName, root)
 	if len(readErrs) > 0 {
-		return "", errors.Join(notFound, errors.Join(readErrs...))
+		return nil, errors.Join(notFound, errors.Join(readErrs...))
 	}
-	return "", notFound
+	return nil, notFound
 }
 
 func readChipName(chipPath string) (string, error) {
@@ -95,19 +112,12 @@ func FindChipForDevice(root, chipName, devicePath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve device %s: %w", devicePath, err)
 	}
-	entries, err := os.ReadDir(root)
+	dirs, err := chipDirs(root)
 	if err != nil {
-		return "", fmt.Errorf("failed to read hwmon root %s: %w", root, err)
+		return "", err
 	}
 
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		names = append(names, entry.Name())
-	}
-	sortByTrailingNumber(names, chipDirPattern)
-
-	for _, dir := range names {
-		chipPath := filepath.Join(root, dir)
+	for _, chipPath := range dirs {
 		if boundTo(chipPath, chipName, want) {
 			return chipPath, nil
 		}
