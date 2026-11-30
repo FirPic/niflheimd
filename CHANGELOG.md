@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   detection per disk, idle-aware reads that avoid waking sleeping disks, and
   per-disk IOPS and throughput counters.
 
+- Upgrading: unknown keys now stop the daemon at start. A configuration written
+  for the earlier schema must drop `max_concurrent_checks` and rename
+  `protocol` to `type`.
+- `expected_chips` on a hwmon sensor refuses to start when a chip is missing.
+- The daemon refuses to start when `local_disks` is set and no disk can be read,
+  and rejects unknown command line arguments.
+- The hard limit is checked against the raw measurement, so a spike now trips it.
 - Unknown configuration keys, unknown log levels and inconsistent timings are
   rejected. `ipmi_watchdog_timeout_seconds` and `control_socket` are obsolete:
   accepted with a warning.
