@@ -156,3 +156,24 @@ func TestLoad_IdleAfterDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestVendorOverride(t *testing.T) {
+	cases := map[string]struct{ yaml, want string }{
+		"set":                       {"ipmi:\n  vendor: dell\n", "dell"},
+		"unset":                     {"ipmi:\n  min_command_interval_ms: 250\n", ""},
+		"other settings are broken": {"ipmi:\n  vendor: dell\n  min_command_interval_ms: abc\ncurves: 3\n", "dell"},
+		"not yaml":                  {"ipmi: [\n", ""},
+	}
+	for name, c := range cases {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte(c.yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := VendorOverride(path); got != c.want {
+			t.Errorf("%s: VendorOverride = %q, want %q", name, got, c.want)
+		}
+	}
+	if got := VendorOverride("/nonexistent/config.yaml"); got != "" {
+		t.Errorf("missing file: VendorOverride = %q, want empty", got)
+	}
+}

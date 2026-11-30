@@ -308,3 +308,19 @@ func validateChassisExhaust(exhaust ChassisExhaustSensorConfig, curves CurvesCon
 	}
 	return nil
 }
+
+// VendorOverride returns ipmi.vendor from the file at path, or "" when it
+// cannot be read or parsed. It validates nothing else: the restore path must
+// work even when the rest of the configuration is broken.
+func VendorOverride(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var cfg struct {
+		IPMI IPMIConfig `yaml:"ipmi"`
+	}
+	// A type error elsewhere still leaves the vendor decoded.
+	_ = yaml.Unmarshal(data, &cfg)
+	return cfg.IPMI.Vendor
+}

@@ -48,3 +48,16 @@ func TestRestoreAuto_UnsupportedVendor(t *testing.T) {
 		t.Errorf("sent %d requests, want only Get Device ID", len(fc.reqs))
 	}
 }
+
+// The override comes from a file that may have changed since the daemon
+// started: a name nobody knows must not stop the restore.
+func TestRestoreAuto_UnknownOverrideFallsBackToDetection(t *testing.T) {
+	fc := &fakeCommander{resp: deviceID(674)}
+	if err := RestoreAuto(fc, "dle"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	last := fc.reqs[len(fc.reqs)-1]
+	if last.NetFn != 0x30 || string(last.Data) != string([]byte{0x01, 0x01}) {
+		t.Errorf("last request = %+v, want the Dell auto-mode command", last)
+	}
+}

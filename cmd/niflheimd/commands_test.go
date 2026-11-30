@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -36,5 +38,18 @@ func TestRestoreAuto_ErrorNamesTheDevice(t *testing.T) {
 	err := restoreAuto("/nonexistent/ipmi0", "")
 	if err == nil || !strings.Contains(err.Error(), "/nonexistent/ipmi0") {
 		t.Errorf("err = %v, want it to name the device", err)
+	}
+}
+
+func TestRestoreVendor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("ipmi:\n  vendor: dell\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := restoreVendor("", path); got != "dell" {
+		t.Errorf("from config: %q, want dell", got)
+	}
+	if got := restoreVendor("other", path); got != "other" {
+		t.Errorf("flag must win: %q, want other", got)
 	}
 }
