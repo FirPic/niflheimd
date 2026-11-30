@@ -13,11 +13,6 @@ import (
 	"github.com/FirPic/niflheimd/deploy"
 )
 
-const (
-	serviceUser = "niflheim"
-	unitName    = "niflheimd.service"
-)
-
 // Options controls an install or uninstall run.
 type Options struct {
 	// Root is the target filesystem root; "/" installs for real.
@@ -34,12 +29,12 @@ type paths struct{ binary, unit, rule, modules, configDir, config string }
 func (o Options) paths() paths {
 	at := func(rel string) string { return filepath.Join(o.Root, rel) }
 	return paths{
-		binary:    at("usr/local/bin/niflheimd"),
-		unit:      at("etc/systemd/system/" + unitName),
-		rule:      at("etc/udev/rules.d/99-niflheim-ipmi.rules"),
-		modules:   at("etc/modules-load.d/niflheimd.conf"),
-		configDir: at("etc/niflheimd"),
-		config:    at("etc/niflheimd/config.yaml"),
+		binary:    at(deploy.BinaryPath),
+		unit:      at("etc/systemd/system/" + deploy.UnitName),
+		rule:      at("etc/udev/rules.d/" + deploy.UdevRuleName),
+		modules:   at("etc/modules-load.d/" + deploy.ModulesName),
+		configDir: at(deploy.ConfigDir),
+		config:    at(deploy.ConfigPath),
 	}
 }
 
@@ -91,8 +86,8 @@ func Install(o Options) error {
 	}
 	o.say("\nInstalled. Next steps:")
 	o.say("  1. Review %s", p.config)
-	o.say("  2. systemctl enable --now %s", unitName)
-	o.say("  3. journalctl -fu %s", unitName)
+	o.say("  2. systemctl enable --now %s", deploy.UnitName)
+	o.say("  3. journalctl -fu %s", deploy.UnitName)
 	return nil
 }
 
@@ -104,7 +99,7 @@ func Uninstall(o Options) error {
 	p := o.paths()
 
 	if o.live() {
-		_ = o.systemRun("systemctl", "disable", "--now", unitName)
+		_ = o.systemRun("systemctl", "disable", "--now", deploy.UnitName)
 	}
 	for _, path := range []string{p.unit, p.rule, p.modules, p.binary} {
 		if err := o.remove(path); err != nil {
@@ -117,7 +112,7 @@ func Uninstall(o Options) error {
 		}
 	}
 
-	o.say("\nKept %s and the %q user.", p.configDir, serviceUser)
+	o.say("\nKept %s and the %q user.", p.configDir, deploy.ServiceUser)
 	return nil
 }
 
@@ -125,7 +120,7 @@ func (o Options) ensureUser() error {
 	if !o.live() {
 		return nil
 	}
-	return o.do("ensure system user "+serviceUser, func() error { return o.Sys.EnsureUser(serviceUser) })
+	return o.do("ensure system user "+deploy.ServiceUser, func() error { return o.Sys.EnsureUser(deploy.ServiceUser) })
 }
 
 func (o Options) systemRun(name string, args ...string) error {
@@ -217,7 +212,7 @@ func (o Options) protect(path string) error {
 	if !o.live() {
 		return nil
 	}
-	return o.do("chown root:"+serviceUser+" "+path, func() error { return o.Sys.ChownRoot(path, serviceUser) })
+	return o.do("chown root:"+deploy.ServiceUser+" "+path, func() error { return o.Sys.ChownRoot(path, deploy.ServiceUser) })
 }
 
 func (o Options) remove(path string) error {

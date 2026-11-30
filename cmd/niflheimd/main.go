@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/FirPic/niflheimd/deploy"
 	"github.com/FirPic/niflheimd/internal/config"
 	"github.com/FirPic/niflheimd/internal/daemon"
 	"github.com/FirPic/niflheimd/internal/failsafe"
@@ -25,8 +26,8 @@ import (
 var version = "dev"
 
 const (
-	defaultConfigPath = "/etc/niflheimd/config.yaml"
-	lockPath          = "/run/niflheimd/niflheimd.lock"
+	defaultConfigPath = deploy.ConfigPath
+	lockPath          = deploy.RuntimeDir + "/niflheimd.lock"
 	hwmonRoot         = "/sys/class/hwmon"
 	sysRoot           = "/sys"
 	devRoot           = "/"

@@ -82,3 +82,20 @@ func TestServiceUnit_Sandbox(t *testing.T) {
 		t.Error("unit still grants a capability")
 	}
 }
+
+func TestEmbeddedFilesMatchNames(t *testing.T) {
+	unit := string(Service)
+	for _, want := range []string{
+		"ExecStart=" + BinaryPath,
+		"User=" + ServiceUser,
+		"Group=" + ServiceUser,
+		"RuntimeDirectory=" + filepath.Base(RuntimeDir),
+	} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("unit does not contain %q", want)
+		}
+	}
+	if !strings.Contains(string(UdevRule), `GROUP="`+ServiceUser+`"`) {
+		t.Errorf("udev rule does not use group %s", ServiceUser)
+	}
+}
