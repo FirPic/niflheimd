@@ -28,7 +28,8 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 DevicePolicy=closed
-DeviceAllow=/dev/ipmi0 rw
+# By device class: a path would be skipped if the node appeared after the start.
+DeviceAllow=char-ipmidev rw
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
