@@ -160,7 +160,7 @@ func (c *Config) Validate() error {
 	if err := validateUniqueSensorNames(c.Sensors); err != nil {
 		return err
 	}
-	if len(c.Sensors.Hwmon) == 0 && len(c.Sensors.LocalDisks.Devices) == 0 && c.Sensors.ChassisExhaust.SensorName == "" {
+	if len(c.Sensors.Hwmon) == 0 && !c.Sensors.LocalDisks.Enabled() && c.Sensors.ChassisExhaust.SensorName == "" {
 		return fmt.Errorf("sensors: at least one sensor must be configured")
 	}
 	return nil

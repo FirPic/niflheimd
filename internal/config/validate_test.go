@@ -184,3 +184,11 @@ func TestValidate_LogLevel(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_AutoDetectedDisksAreEnough(t *testing.T) {
+	cfg := validConfig()
+	cfg.Sensors = SensorsConfig{LocalDisks: LocalDisksSensorConfig{PollSeconds: 5, Curve: "disk"}}
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("Validate: %v, want auto-detected disks to count as sensors", err)
+	}
+}
