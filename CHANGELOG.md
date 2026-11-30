@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   detection per disk, idle-aware reads that avoid waking sleeping disks, and
   per-disk IOPS and throughput counters.
 
+- Unknown configuration keys, unknown log levels and inconsistent timings are
+  rejected. `ipmi_watchdog_timeout_seconds` and `control_socket` are obsolete:
+  accepted with a warning.
+
 ### Changed
 - `install.sh` is replaced by `niflheimd install`.
 - The daemon no longer shells out to `ipmitool`, `smartctl` or `sensors`.
