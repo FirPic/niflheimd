@@ -61,6 +61,8 @@ type HwmonSensorConfig struct {
 	PollSeconds         int    `yaml:"poll_seconds"`
 	MovingAverageWindow int    `yaml:"moving_average_window"`
 	Curve               string `yaml:"curve"`
+	// ExpectedChips, when set, is how many chips of that name must be present.
+	ExpectedChips int `yaml:"expected_chips"`
 }
 
 type LocalDisksSensorConfig struct {
@@ -258,6 +260,9 @@ func validateHwmonSensors(sensors []HwmonSensorConfig, curves CurvesConfig) erro
 func validateHwmonSensor(h HwmonSensorConfig, curves CurvesConfig) error {
 	if h.Name == "" {
 		return fmt.Errorf("sensors.hwmon: entry with empty name")
+	}
+	if h.ExpectedChips < 0 {
+		return fmt.Errorf("sensors.hwmon[%s].expected_chips cannot be negative", h.Name)
 	}
 	if h.PollSeconds <= 0 {
 		return fmt.Errorf("sensors.hwmon[%s].poll_seconds must be > 0", h.Name)

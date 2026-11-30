@@ -24,6 +24,9 @@ func NewSensor(root string, cfg config.HwmonSensorConfig) (*Sensor, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hwmon sensor %q: %w", cfg.Name, err)
 	}
+	if len(paths) < cfg.ExpectedChips {
+		return nil, fmt.Errorf("hwmon sensor %q: %d %q chips found, expected_chips is %d", cfg.Name, len(paths), cfg.Chip, cfg.ExpectedChips)
+	}
 	return &Sensor{name: cfg.Name, curveName: cfg.Curve, root: root, chip: cfg.Chip, chips: len(paths)}, nil
 }
 

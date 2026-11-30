@@ -21,6 +21,7 @@ sensors:
     # CPU socket).
     - name: "cpu_package"
       chip: "coretemp"
+      # expected_chips: 2     # refuse to start if a CPU socket is missing
       poll_seconds: 1
       moving_average_window: 5
       curve: "cpu"

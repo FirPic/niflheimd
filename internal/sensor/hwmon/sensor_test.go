@@ -140,3 +140,18 @@ func TestSensor_Poll_FailsWhenOneChipIsLost(t *testing.T) {
 		})
 	}
 }
+
+// A restart must not make a missing CPU the new normal.
+func TestNewSensor_ExpectedChips(t *testing.T) {
+	root := t.TempDir()
+	writeChip(t, root, "hwmon0", "coretemp")
+	cfg := config.HwmonSensorConfig{Name: "cpu", Chip: "coretemp", Curve: "cpu", ExpectedChips: 2}
+	if _, err := NewSensor(root, cfg); err == nil {
+		t.Fatal("one chip out of two: expected an error, got nil")
+	}
+
+	writeChip(t, root, "hwmon1", "coretemp")
+	if _, err := NewSensor(root, cfg); err != nil {
+		t.Errorf("both chips present: %v", err)
+	}
+}
