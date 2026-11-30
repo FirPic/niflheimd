@@ -13,6 +13,11 @@ var Service []byte
 //go:embed 99-niflheim-ipmi.rules
 var UdevRule []byte
 
+// Modules lists the kernel modules to load at boot, in modules-load.d format.
+//
+//go:embed niflheimd-modules.conf
+var Modules []byte
+
 // ExampleConfig is the commented example configuration.
 //
 //go:embed config.yaml.example

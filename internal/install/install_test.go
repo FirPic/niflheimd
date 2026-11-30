@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -188,5 +189,26 @@ func TestUninstall_KeepsConfig(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "etc/niflheimd/config.yaml")); err != nil {
 		t.Errorf("config was removed: %v", err)
+	}
+}
+
+func TestInstall_LoadsKernelModulesAtBoot(t *testing.T) {
+	root := t.TempDir()
+	o, _ := options(t, root, &fakeSys{})
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	conf := filepath.Join(root, "etc/modules-load.d/niflheimd.conf")
+	if got, err := os.ReadFile(conf); err != nil || !bytes.Equal(got, deploy.Modules) {
+		t.Fatalf("modules file: %v", err)
+	}
+	if got := moduleNames(deploy.Modules); !slices.Equal(got, []string{"drivetemp", "ipmi_si", "ipmi_devintf"}) {
+		t.Errorf("modules = %v", got)
+	}
+	if err := Uninstall(o); err != nil {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	if _, err := os.Stat(conf); !os.IsNotExist(err) {
+		t.Error("modules file still exists after Uninstall")
 	}
 }

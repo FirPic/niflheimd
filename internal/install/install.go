@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/FirPic/niflheimd/deploy"
 )
@@ -28,7 +29,7 @@ type Options struct {
 	Geteuid    func() int
 }
 
-type paths struct{ binary, unit, rule, configDir, config string }
+type paths struct{ binary, unit, rule, modules, configDir, config string }
 
 func (o Options) paths() paths {
 	at := func(rel string) string { return filepath.Join(o.Root, rel) }
@@ -36,6 +37,7 @@ func (o Options) paths() paths {
 		binary:    at("usr/local/bin/niflheimd"),
 		unit:      at("etc/systemd/system/" + unitName),
 		rule:      at("etc/udev/rules.d/99-niflheim-ipmi.rules"),
+		modules:   at("etc/modules-load.d/niflheimd.conf"),
 		configDir: at("etc/niflheimd"),
 		config:    at("etc/niflheimd/config.yaml"),
 	}
@@ -67,6 +69,8 @@ func Install(o Options) error {
 
 	steps := []func() error{
 		func() error { return o.ensureUser() },
+		func() error { return o.writeFile(p.modules, deploy.Modules, 0o644) },
+		func() error { return o.loadModules() },
 		func() error { return o.writeFile(p.rule, deploy.UdevRule, 0o644) },
 		func() error { return o.systemRun("udevadm", "control", "--reload-rules") },
 		func() error { return o.systemRun("udevadm", "trigger") },
@@ -102,7 +106,7 @@ func Uninstall(o Options) error {
 	if o.live() {
 		_ = o.systemRun("systemctl", "disable", "--now", unitName)
 	}
-	for _, path := range []string{p.unit, p.rule, p.binary} {
+	for _, path := range []string{p.unit, p.rule, p.modules, p.binary} {
 		if err := o.remove(path); err != nil {
 			return err
 		}
@@ -222,4 +226,27 @@ func (o Options) remove(path string) error {
 		}
 		return nil
 	})
+}
+
+// loadModules loads the modules now. A failure is only reported: a module may
+// be missing from a kernel the daemon can still partly run on, and the daemon
+// refuses to start if something it needs is absent.
+func (o Options) loadModules() error {
+	for _, module := range moduleNames(deploy.Modules) {
+		if err := o.systemRun("modprobe", module); err != nil {
+			o.say("warning: %v", err)
+		}
+	}
+	return nil
+}
+
+// moduleNames reads the modules-load.d format: one name per line, # comments.
+func moduleNames(conf []byte) []string {
+	var names []string
+	for _, line := range strings.Split(string(conf), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			names = append(names, line)
+		}
+	}
+	return names
 }
