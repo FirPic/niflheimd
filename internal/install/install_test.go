@@ -18,8 +18,8 @@ func (f *fakeSys) Run(name string, args ...string) error {
 	f.calls = append(f.calls, name+" "+strings.Join(args, " "))
 	return nil
 }
-func (f *fakeSys) Chown(path, user string) error {
-	f.calls = append(f.calls, "chown "+user+" "+path)
+func (f *fakeSys) ChownRoot(path, group string) error {
+	f.calls = append(f.calls, "chown root:"+group+" "+path)
 	return nil
 }
 
@@ -210,5 +210,17 @@ func TestInstall_LoadsKernelModulesAtBoot(t *testing.T) {
 	}
 	if _, err := os.Stat(conf); !os.IsNotExist(err) {
 		t.Error("modules file still exists after Uninstall")
+	}
+}
+
+// The daemon only reads its configuration: root owns it, the group reads it.
+func TestChownConfig_GivesRootOwnership(t *testing.T) {
+	sys := &fakeSys{}
+	o, _ := options(t, "/", sys)
+	if err := o.protect("/etc/niflheimd"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sys.calls, []string{"chown root:niflheim /etc/niflheimd"}) {
+		t.Errorf("calls = %v", sys.calls)
 	}
 }

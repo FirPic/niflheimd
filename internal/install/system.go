@@ -13,7 +13,8 @@ type System interface {
 	// EnsureUser creates the system group and user name if they are missing.
 	EnsureUser(name string) error
 	Run(name string, args ...string) error
-	Chown(path, user string) error
+	// ChownRoot sets root:group on path itself, never on a link target.
+	ChownRoot(path, group string) error
 }
 
 type realSystem struct{}
@@ -35,14 +36,16 @@ func (realSystem) EnsureUser(name string) error {
 
 func (realSystem) Run(name string, args ...string) error { return run(name, args...) }
 
-func (realSystem) Chown(path, username string) error {
-	u, err := user.Lookup(username)
+func (realSystem) ChownRoot(path, group string) error {
+	g, err := user.LookupGroup(group)
 	if err != nil {
 		return err
 	}
-	uid, _ := strconv.Atoi(u.Uid)
-	gid, _ := strconv.Atoi(u.Gid)
-	return os.Chown(path, uid, gid)
+	gid, err := strconv.Atoi(g.Gid)
+	if err != nil {
+		return err
+	}
+	return os.Lchown(path, 0, gid)
 }
 
 func run(name string, args ...string) error {

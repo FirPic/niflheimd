@@ -187,6 +187,9 @@ func sameFile(a, b string) bool {
 	return err == nil && os.SameFile(ia, ib)
 }
 
+// installConfig writes the default configuration unless one exists. The
+// directory is taken over first, so nothing is written where another user can
+// plant a link.
 func (o Options) installConfig(p paths) error {
 	err := o.do(fmt.Sprintf("create %s (0750)", p.configDir), func() error {
 		if err := os.MkdirAll(p.configDir, 0o750); err != nil {
@@ -197,26 +200,24 @@ func (o Options) installConfig(p paths) error {
 	if err != nil {
 		return err
 	}
+	if err := o.protect(p.configDir); err != nil {
+		return err
+	}
 
-	if _, statErr := os.Stat(p.config); statErr == nil {
+	if _, statErr := os.Lstat(p.config); statErr == nil {
 		o.say("=> %s exists, keeping it", p.config)
 	} else if err := o.writeFile(p.config, deploy.ExampleConfig, 0o640); err != nil {
 		return err
 	}
-	return o.chown(p)
+	return o.protect(p.config)
 }
 
-func (o Options) chown(p paths) error {
+// protect gives path to root, readable by the service group.
+func (o Options) protect(path string) error {
 	if !o.live() {
 		return nil
 	}
-	for _, path := range []string{p.configDir, p.config} {
-		err := o.do("chown "+serviceUser+" "+path, func() error { return o.Sys.Chown(path, serviceUser) })
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return o.do("chown root:"+serviceUser+" "+path, func() error { return o.Sys.ChownRoot(path, serviceUser) })
 }
 
 func (o Options) remove(path string) error {
