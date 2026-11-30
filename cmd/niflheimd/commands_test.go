@@ -53,3 +53,9 @@ func TestRestoreVendor(t *testing.T) {
 		t.Errorf("flag must win: %q, want other", got)
 	}
 }
+
+func TestRunDaemonCmd_RejectsLeftoverArguments(t *testing.T) {
+	if code := runDaemonCmd([]string{"status"}); code != 2 {
+		t.Errorf("exit code = %d, want 2 for an unknown command", code)
+	}
+}

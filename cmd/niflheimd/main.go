@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -57,6 +58,11 @@ func runDaemonCmd(args []string) int {
 	configPath := fs.String("config", defaultConfigPath, "path to the YAML configuration")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	if fs.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "niflheimd: unknown argument %q (commands: %s)\n", fs.Arg(0), strings.Join(subcommands, ", "))
 		return 2
 	}
 
