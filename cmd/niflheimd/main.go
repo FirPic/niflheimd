@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -91,6 +92,10 @@ func serve(configPath string) error {
 	}
 	warnDeprecated(cfg)
 
+	if err := checkWatchdog(cfg.System.TickIntervalSeconds, os.Getenv("WATCHDOG_USEC")); err != nil {
+		return err
+	}
+
 	lock, err := daemon.AcquireLock(lockPath)
 	if err != nil {
 		return err
@@ -139,4 +144,20 @@ func warnDeprecated(cfg *config.Config) {
 	if keys := cfg.Deprecated(); len(keys) > 0 {
 		slog.Warn("these settings do nothing and can be removed", "keys", keys)
 	}
+}
+
+// checkWatchdog compares the tick, which is when systemd is petted, with the
+// watchdog period systemd passes in WATCHDOG_USEC (empty without one).
+func checkWatchdog(tickSeconds int, watchdogUSec string) error {
+	if watchdogUSec == "" {
+		return nil
+	}
+	usec, err := strconv.ParseInt(watchdogUSec, 10, 64)
+	if err != nil {
+		return fmt.Errorf("parse WATCHDOG_USEC: %w", err)
+	}
+	if limit := time.Duration(usec) * time.Microsecond / 2; time.Duration(tickSeconds)*time.Second > limit {
+		return fmt.Errorf("system.tick_interval_seconds (%d) must be at most half the systemd watchdog period (%s)", tickSeconds, 2*limit)
+	}
+	return nil
 }

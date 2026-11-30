@@ -12,7 +12,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const defaultDiskIdleAfterSeconds = 600
+const (
+	defaultDiskIdleAfterSeconds = 600
+	maxStabilizationSeconds     = 60
+)
 
 type Config struct {
 	System        SystemConfig        `yaml:"system"`
@@ -130,8 +133,15 @@ func (c *Config) Validate() error {
 	if c.System.TickIntervalSeconds <= 0 {
 		return fmt.Errorf("system.tick_interval_seconds must be > 0")
 	}
+	if c.System.HysteresisPWMPercent > 100 {
+		return fmt.Errorf("system.hysteresis_pwm_percent cannot exceed 100")
+	}
 	if c.System.HysteresisPWMPercent < 0 {
 		return fmt.Errorf("system.hysteresis_pwm_percent cannot be negative")
+	}
+	// systemd gives the daemon 90 s to become ready.
+	if c.Startup.StabilizationDelaySeconds > maxStabilizationSeconds {
+		return fmt.Errorf("startup.stabilization_delay_seconds cannot exceed %d", maxStabilizationSeconds)
 	}
 	if c.Startup.StabilizationDelaySeconds < 0 {
 		return fmt.Errorf("startup.stabilization_delay_seconds cannot be negative")
@@ -155,6 +165,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := validateChassisExhaust(c.Sensors.ChassisExhaust, c.Curves); err != nil {
+		return err
+	}
+	if err := validatePollIntervals(c.Sensors, c.Failsafe.WatchdogTimeoutSeconds); err != nil {
 		return err
 	}
 	if err := validateUniqueSensorNames(c.Sensors.Hwmon); err != nil {
@@ -331,4 +344,25 @@ func (c *Config) Deprecated() []string {
 		keys = append(keys, "control_socket")
 	}
 	return keys
+}
+
+// validatePollIntervals rejects a sensor polled too rarely for the watchdog,
+// which would be declared dead between two polls.
+func validatePollIntervals(s SensorsConfig, watchdogSeconds int) error {
+	polls := map[string]int{}
+	for _, h := range s.Hwmon {
+		polls["sensors.hwmon["+h.Name+"]"] = h.PollSeconds
+	}
+	if s.LocalDisks.Enabled() {
+		polls["sensors.local_disks"] = s.LocalDisks.PollSeconds
+	}
+	if s.ChassisExhaust.SensorName != "" {
+		polls["sensors.chassis_exhaust"] = s.ChassisExhaust.PollSeconds
+	}
+	for key, seconds := range polls {
+		if seconds >= watchdogSeconds {
+			return fmt.Errorf("%s.poll_seconds (%d) must be less than failsafe.watchdog_timeout_seconds (%d)", key, seconds, watchdogSeconds)
+		}
+	}
+	return nil
 }

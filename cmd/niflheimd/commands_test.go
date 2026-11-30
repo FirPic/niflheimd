@@ -59,3 +59,22 @@ func TestRunDaemonCmd_RejectsLeftoverArguments(t *testing.T) {
 		t.Errorf("exit code = %d, want 2 for an unknown command", code)
 	}
 }
+
+func TestCheckWatchdog(t *testing.T) {
+	cases := []struct {
+		tick    int
+		usec    string
+		wantErr bool
+	}{
+		{5, "", false},
+		{5, "30000000", false},
+		{15, "30000000", false},
+		{16, "30000000", true},
+	}
+	for _, c := range cases {
+		err := checkWatchdog(c.tick, c.usec)
+		if (err != nil) != c.wantErr {
+			t.Errorf("checkWatchdog(%d, %q) = %v, wantErr %v", c.tick, c.usec, err, c.wantErr)
+		}
+	}
+}

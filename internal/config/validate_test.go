@@ -192,3 +192,20 @@ func TestValidate_AutoDetectedDisksAreEnough(t *testing.T) {
 		t.Errorf("Validate: %v, want auto-detected disks to count as sensors", err)
 	}
 }
+
+func TestValidate_TimingsMustBeConsistent(t *testing.T) {
+	cases := map[string]func(*Config){
+		"hysteresis over 100":     func(c *Config) { c.System.HysteresisPWMPercent = 101 },
+		"stabilization too long":  func(c *Config) { c.Startup.StabilizationDelaySeconds = 61 },
+		"hwmon slower than watch": func(c *Config) { c.Sensors.Hwmon[0].PollSeconds = 15 },
+		"disks slower than watch": func(c *Config) { c.Sensors.LocalDisks.PollSeconds = 15 },
+		"exhaust slower":          func(c *Config) { c.Sensors.ChassisExhaust.PollSeconds = 60 },
+	}
+	for name, edit := range cases {
+		cfg := validConfig()
+		edit(&cfg)
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%s: expected an error, got nil", name)
+		}
+	}
+}
