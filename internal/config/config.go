@@ -353,22 +353,33 @@ func (c *Config) Deprecated() []string {
 	return keys
 }
 
+// sensorEntry is what one configured sensor section asks for.
+type sensorEntry struct {
+	key, curve  string
+	pollSeconds int
+}
+
+// entries lists the configured sensor sections.
+func (s SensorsConfig) entries() []sensorEntry {
+	var out []sensorEntry
+	for _, h := range s.Hwmon {
+		out = append(out, sensorEntry{"sensors.hwmon[" + h.Name + "]", h.Curve, h.PollSeconds})
+	}
+	if s.LocalDisks.Enabled() {
+		out = append(out, sensorEntry{"sensors.local_disks", s.LocalDisks.Curve, s.LocalDisks.PollSeconds})
+	}
+	if s.ChassisExhaust.SensorName != "" {
+		out = append(out, sensorEntry{"sensors.chassis_exhaust", s.ChassisExhaust.Curve, s.ChassisExhaust.PollSeconds})
+	}
+	return out
+}
+
 // validatePollIntervals rejects a sensor polled too rarely for the watchdog,
 // which would be declared dead between two polls.
 func validatePollIntervals(s SensorsConfig, watchdogSeconds int) error {
-	polls := map[string]int{}
-	for _, h := range s.Hwmon {
-		polls["sensors.hwmon["+h.Name+"]"] = h.PollSeconds
-	}
-	if s.LocalDisks.Enabled() {
-		polls["sensors.local_disks"] = s.LocalDisks.PollSeconds
-	}
-	if s.ChassisExhaust.SensorName != "" {
-		polls["sensors.chassis_exhaust"] = s.ChassisExhaust.PollSeconds
-	}
-	for key, seconds := range polls {
-		if seconds >= watchdogSeconds {
-			return fmt.Errorf("%s.poll_seconds (%d) must be less than failsafe.watchdog_timeout_seconds (%d)", key, seconds, watchdogSeconds)
+	for _, e := range s.entries() {
+		if e.pollSeconds >= watchdogSeconds {
+			return fmt.Errorf("%s.poll_seconds (%d) must be less than failsafe.watchdog_timeout_seconds (%d)", e.key, e.pollSeconds, watchdogSeconds)
 		}
 	}
 	return nil
@@ -377,14 +388,8 @@ func validatePollIntervals(s SensorsConfig, watchdogSeconds int) error {
 // CurveNames lists the curve each configured sensor feeds.
 func (s SensorsConfig) CurveNames() []string {
 	var names []string
-	for _, h := range s.Hwmon {
-		names = append(names, h.Curve)
-	}
-	if s.LocalDisks.Enabled() {
-		names = append(names, s.LocalDisks.Curve)
-	}
-	if s.ChassisExhaust.SensorName != "" {
-		names = append(names, s.ChassisExhaust.Curve)
+	for _, e := range s.entries() {
+		names = append(names, e.curve)
 	}
 	return names
 }
