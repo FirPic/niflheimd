@@ -8,9 +8,12 @@ import (
 
 const (
 	recordTypeFull   = 0x01
-	minFullRecordLen = 43
-	unitCelsius      = 1
-	linear           = 0
+	minFullRecordLen = 48
+	// Offsets count the 5-byte record header.
+	idTypeLengthOffset = 47
+	nameOffset         = 48
+	unitCelsius        = 1
+	linear             = 0
 
 	formatOnesComplement = 1
 	formatTwosComplement = 2
@@ -40,14 +43,14 @@ func parseFull(rec []byte) (fullSensor, error) {
 		return fullSensor{}, fmt.Errorf("sensor linearization %d is not linear", rec[23])
 	}
 
-	nameLen := int(rec[42] & 0x1F)
-	if len(rec) < minFullRecordLen+nameLen {
+	nameLen := int(rec[idTypeLengthOffset] & 0x1F)
+	if len(rec) < nameOffset+nameLen {
 		return fullSensor{}, fmt.Errorf("sdr record truncated: name needs %d bytes", nameLen)
 	}
 
 	return fullSensor{
 		number: rec[7],
-		name:   string(rec[43 : 43+nameLen]),
+		name:   string(rec[nameOffset : nameOffset+nameLen]),
 		m:      signExtend(int(rec[25]>>6)<<8|int(rec[24]), 10),
 		b:      signExtend(int(rec[27]>>6)<<8|int(rec[26]), 10),
 		bExp:   signExtend(int(rec[29]&0x0F), 4),

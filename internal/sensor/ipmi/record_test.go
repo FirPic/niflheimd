@@ -6,8 +6,10 @@ import (
 )
 
 // fullRecord encodes an SDR Full Sensor Record (type 0x01) with a Celsius base unit.
+// Offsets count the 5-byte header, as in ipmitool's sdr_record_full_sensor: the ID
+// type/length byte is at 47 and the name starts at 48.
 func fullRecord(number byte, name string, m, b, bExp, rExp int, format byte) []byte {
-	rec := make([]byte, 43+len(name))
+	rec := make([]byte, 48+len(name))
 	rec[2] = 0x51
 	rec[3] = 0x01
 	rec[4] = byte(len(rec) - 5)
@@ -19,8 +21,8 @@ func fullRecord(number byte, name string, m, b, bExp, rExp int, format byte) []b
 	rec[26] = byte(b & 0x3FF)
 	rec[27] = byte((b&0x3FF)>>8) << 6
 	rec[29] = byte(rExp&0xF)<<4 | byte(bExp&0xF)
-	rec[42] = 0xC0 | byte(len(name))
-	copy(rec[43:], name)
+	rec[47] = 0xC0 | byte(len(name))
+	copy(rec[48:], name)
 	return rec
 }
 
@@ -77,7 +79,7 @@ func TestParseFull_Rejects(t *testing.T) {
 		"non-linear":        func(r []byte) []byte { r[23] = 1; return r },
 		"not celsius":       func(r []byte) []byte { r[21] = 4; return r },
 		"truncated":         func(r []byte) []byte { return r[:30] },
-		"name past the end": func(r []byte) []byte { r[42] = 0xC0 | 31; return r },
+		"name past the end": func(r []byte) []byte { r[47] = 0xC0 | 31; return r },
 	}
 	for name, fn := range mutate {
 		if _, err := parseFull(fn(good())); err == nil {

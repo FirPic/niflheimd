@@ -73,10 +73,10 @@ func (oneRecordBMC) Do(_ context.Context, _ ipmibus.Priority, req ipmibus.Reques
 	case req.NetFn == 0x0A && req.Cmd == 0x22:
 		return ipmibus.Response{Data: []byte{0x01, 0x00}}, nil
 	case req.NetFn == 0x0A && req.Cmd == 0x23:
-		rec := make([]byte, 43+12)
+		rec := make([]byte, 48+12)
 		rec[3], rec[4], rec[7], rec[20], rec[21], rec[24] = 0x01, byte(len(rec)-5), 0x04, 0, 1, 1
-		rec[42] = 0xC0 | 12
-		copy(rec[43:], "Exhaust Temp")
+		rec[47] = 0xC0 | 12
+		copy(rec[48:], "Exhaust Temp")
 		return ipmibus.Response{Data: append([]byte{0xFF, 0xFF}, rec...)}, nil
 	}
 	return ipmibus.Response{Data: []byte{30, 0x40, 0x00}}, nil
