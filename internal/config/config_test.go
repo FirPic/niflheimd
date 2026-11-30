@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -175,5 +176,25 @@ func TestVendorOverride(t *testing.T) {
 	}
 	if got := VendorOverride("/nonexistent/config.yaml"); got != "" {
 		t.Errorf("missing file: VendorOverride = %q, want empty", got)
+	}
+}
+
+func TestLoad_RejectsUnknownKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("system:\n  dryrun: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "dryrun") {
+		t.Errorf("err = %v, want it to name the unknown key", err)
+	}
+}
+
+func TestLoad_EmptyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Errorf("Load: %v, want nil (Validate reports what is missing)", err)
 	}
 }
