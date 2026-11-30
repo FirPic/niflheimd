@@ -5,7 +5,7 @@ Description=niflheimd fan controller
 StartLimitIntervalSec=10min
 StartLimitBurst=3
 After=network.target ipmi.service
-Requires=ipmi.service
+Wants=ipmi.service
 
 [Service]
 Type=notify
