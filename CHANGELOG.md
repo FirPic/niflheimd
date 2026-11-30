@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   detection per disk, idle-aware reads that avoid waking sleeping disks, and
   per-disk IOPS and throughput counters.
 
+### Changed
 - Upgrading: unknown keys now stop the daemon at start. A configuration written
   for the earlier schema must drop `max_concurrent_checks` and rename
   `protocol` to `type`.
@@ -39,8 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Unknown configuration keys, unknown log levels and inconsistent timings are
   rejected. `ipmi_watchdog_timeout_seconds` and `control_socket` are obsolete:
   accepted with a warning.
-
-### Changed
 - `install.sh` is replaced by `niflheimd install`.
 - The unit has no capability left, a tighter sandbox and a bounded number of
   restarts. The configuration belongs to `root`; `log_file` must live under
