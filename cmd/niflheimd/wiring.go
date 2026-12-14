@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/FirPic/niflheimd/internal/config"
@@ -37,6 +38,15 @@ func buildDeps(ctx context.Context, cfg *config.Config, hwmonRoot string, bus ip
 		return daemon.Deps{}, err
 	}
 	specs = append(specs, disks...)
+
+	seen := make(map[string]bool, len(specs))
+	for _, spec := range specs {
+		name := spec.Sensor.Name()
+		if seen[name] {
+			return daemon.Deps{}, fmt.Errorf("duplicate sensor name %q", name)
+		}
+		seen[name] = true
+	}
 
 	return daemon.Deps{
 		Fan:           fan,

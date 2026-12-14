@@ -1,7 +1,10 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 
@@ -100,7 +103,11 @@ func Load(path string) (*Config, error) {
 	}
 
 	var cfg Config
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	// Unknown keys are rejected so that removed settings (for example the old
+	// local_disks "protocol") are not silently ignored.
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("failed to parse YAML configuration: %w", err)
 	}
 
@@ -153,7 +160,7 @@ func (c *Config) Validate() error {
 	if err := validateUniqueSensorNames(c.Sensors); err != nil {
 		return err
 	}
-	if len(c.Sensors.Hwmon) == 0 && len(c.Sensors.LocalDisks.Devices) == 0 && c.Sensors.ChassisExhaust.SensorName == "" {
+	if len(c.Sensors.Hwmon) == 0 && !c.Sensors.LocalDisks.Enabled() && c.Sensors.ChassisExhaust.SensorName == "" {
 		return fmt.Errorf("sensors: at least one sensor must be configured")
 	}
 	if c.ControlSocket.Path == "" {

@@ -73,7 +73,9 @@ func (s *Sensor) Activity() Activity {
 
 // Poll returns the disk temperature. The first poll always reads it; later
 // polls read it only while the disk was active within IdleAfter (zero means
-// always read), and otherwise return the last value.
+// always read), and otherwise return the last value. The idle value has no
+// age limit by design: reading a sleeping disk would wake it, which this
+// sensor exists to avoid.
 func (s *Sensor) Poll(_ context.Context) (int, error) {
 	now := s.cfg.Now()
 	st, err := readStat(s.statPath)
@@ -109,7 +111,10 @@ func (s *Sensor) observe(st ioStat, now time.Time) error {
 	}
 	if st.reads < s.prev.reads || st.writes < s.prev.writes ||
 		st.readSectors < s.prev.readSectors || st.writeSectors < s.prev.writeSectors {
-		return fmt.Errorf("I/O counters went backwards")
+		// The counters were reset (device re-attached, driver reset): start
+		// again from the new values, with no activity for this interval.
+		s.prev, s.prevAt, s.activity = st, now, Activity{}
+		return nil
 	}
 
 	a := Activity{Active: st.reads != s.prev.reads || st.writes != s.prev.writes}

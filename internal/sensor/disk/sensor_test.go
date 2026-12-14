@@ -143,8 +143,18 @@ func TestPoll_CounterWentBackwards(t *testing.T) {
 	r.setCounters(t, 10, 100, 100, 100)
 
 	r.now = r.now.Add(time.Second)
-	if _, err := r.sensor.Poll(context.Background()); err == nil {
-		t.Error("expected an error when a counter goes backwards, got nil")
+	if _, err := r.sensor.Poll(context.Background()); err != nil {
+		t.Fatalf("Poll after a counter reset: %v", err)
+	}
+	if a := r.sensor.Activity(); a.Active {
+		t.Errorf("Activity = %+v, want no activity after a counter reset", a)
+	}
+
+	// The baseline was reset: the next poll compares against the new values.
+	r.setCounters(t, 20, 100, 100, 100)
+	r.now = r.now.Add(time.Second)
+	if _, err := r.sensor.Poll(context.Background()); err != nil {
+		t.Errorf("Poll after the baseline reset: %v", err)
 	}
 }
 
