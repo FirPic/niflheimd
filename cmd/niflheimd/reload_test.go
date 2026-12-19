@@ -161,9 +161,18 @@ func TestWatchReloads_LatestWins(t *testing.T) {
 	hup <- syscallHUP{}
 	<-bus.interval
 
-	r := <-out
-	if r.Curves["cpu"].Steps[40] != 30 {
-		t.Errorf("reload step = %d, want 30 (the latest)", r.Curves["cpu"].Steps[40])
+	// The 25 may still be queued when the second reload has only reached the bus:
+	// it is dropped as soon as the 30 replaces it, so read until the latest shows up.
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case r := <-out:
+			if r.Curves["cpu"].Steps[40] == 30 {
+				return
+			}
+		case <-deadline:
+			t.Fatal("the latest reload (30) never arrived")
+		}
 	}
 }
 
