@@ -18,6 +18,7 @@ type fakeSDR struct {
 	readings    map[byte]ipmibus.Response
 	err         error
 	reqs        []ipmibus.Request
+	cancelNext  int // answer this many record reads with 0xC5 (reservation cancelled)
 }
 
 func (f *fakeSDR) Do(_ context.Context, _ ipmibus.Priority, req ipmibus.Request) (ipmibus.Response, error) {
@@ -29,6 +30,10 @@ func (f *fakeSDR) Do(_ context.Context, _ ipmibus.Priority, req ipmibus.Request)
 	case req.NetFn == 0x0A && req.Cmd == 0x22:
 		return ipmibus.Response{Data: []byte{0x01, 0x00}}, nil
 	case req.NetFn == 0x0A && req.Cmd == 0x23:
+		if f.cancelNext > 0 {
+			f.cancelNext--
+			return ipmibus.Response{}, &ipmibus.CompletionError{Code: 0xC5}
+		}
 		return f.getSDR(req.Data)
 	case req.NetFn == 0x04 && req.Cmd == 0x2D:
 		return f.readings[req.Data[0]], nil
@@ -107,5 +112,15 @@ func TestFindSensor_StopsEarly(t *testing.T) {
 	}
 	if len(fs.reqs) != 2 {
 		t.Errorf("sent %d requests, want 2 (reserve + first record)", len(fs.reqs))
+	}
+}
+
+func TestFindSensor_RetriesWhenTheReservationIsCancelled(t *testing.T) {
+	f, err := findSensor(context.Background(), &fakeSDR{records: threeRecords(), cancelNext: scanAttempts - 1}, "Exhaust Temp")
+	if err != nil || f.number != 0x04 {
+		t.Fatalf("findSensor = %+v, %v; want sensor 0x04 after retries", f, err)
+	}
+	if _, err := findSensor(context.Background(), &fakeSDR{records: threeRecords(), cancelNext: scanAttempts}, "Exhaust Temp"); err == nil {
+		t.Error("expected an error once every attempt is cancelled, got nil")
 	}
 }

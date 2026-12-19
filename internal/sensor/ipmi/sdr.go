@@ -9,20 +9,33 @@ import (
 )
 
 const (
-	netFnStorage    = 0x0A
-	cmdReserveSDR   = 0x22
-	cmdGetSDR       = 0x23
-	lastRecord      = 0xFFFF
-	maxRecords      = 4096
-	wholeRecord     = 0xFF
-	chunkSize       = 16
-	headerLen       = 5
-	completionRange = 0xCA // "cannot return the requested number of bytes"
+	netFnStorage                   = 0x0A
+	cmdReserveSDR                  = 0x22
+	cmdGetSDR                      = 0x23
+	lastRecord                     = 0xFFFF
+	maxRecords                     = 4096
+	wholeRecord                    = 0xFF
+	chunkSize                      = 16
+	headerLen                      = 5
+	completionRange                = 0xCA // "cannot return the requested number of bytes"
+	completionReservationCancelled = 0xC5
+	scanAttempts                   = 3
 )
 
 // findSensor walks the SDR repository and returns the first full sensor
-// record named name.
+// record named name. Another client (ipmitool, ipmievd) reserving the
+// repository cancels our reservation, so the walk starts over a few times.
 func findSensor(ctx context.Context, c ipmibus.Commander, name string) (fullSensor, error) {
+	for attempt := 1; ; attempt++ {
+		f, err := scanSDR(ctx, c, name)
+		var ce *ipmibus.CompletionError
+		if !errors.As(err, &ce) || ce.Code != completionReservationCancelled || attempt == scanAttempts {
+			return f, err
+		}
+	}
+}
+
+func scanSDR(ctx context.Context, c ipmibus.Commander, name string) (fullSensor, error) {
 	reservation, err := reserve(ctx, c)
 	if err != nil {
 		return fullSensor{}, err
