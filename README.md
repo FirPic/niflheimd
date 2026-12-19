@@ -91,7 +91,12 @@ BMC's own thermal protection is the last resort.
 
 ATA disk temperatures come from the kernel's `drivetemp` module (`modprobe
 drivetemp`); SAS disk temperatures are read from the disk itself with the SCSI
-LOG SENSE temperature page (the service runs in the `disk` group for this). Each disk is detected automatically, or you can declare its type
+LOG SENSE temperature page. That needs read access to the raw disks, which the
+unit does not grant by default: `niflheimd install` adds a drop-in
+(`niflheimd.service.d/sas-disks.conf`: `SupplementaryGroups=disk`,
+`DeviceAllow=block-sd r`) only when it finds a SAS disk, and removes it when none
+is left. Run it again after adding a SAS disk. Each
+disk is detected automatically, or you can declare its type
 under `sensors.local_disks.devices`. To avoid waking sleeping disks, the daemon
 reads a disk's temperature only while the disk is in use (judged from the
 kernel's I/O counters, which never touch the disk) and keeps the last value
@@ -165,14 +170,16 @@ temperatures that `node_exporter` already exposes are not duplicated.
 
 Hardening: only `GET` and `HEAD` on `/metrics`, with request timeouts and a
 header size cap. The unit allows loopback traffic only. An address other than
-loopback is refused at startup unless `metrics.token_file` is set: scrapers must
-then send `Authorization: Bearer <token>` (Prometheus: `authorization.credentials_file`).
+loopback is refused at startup unless TLS is on (`tls_cert_file` and
+`tls_key_file`) and scrapers prove who they are with `metrics.token_file` or
+`tls_client_ca_file`. With a token, scrapers must send
+`Authorization: Bearer <token>` (Prometheus: `authorization.credentials_file`).
 The file must be `chmod 640`, hold 16 characters or more, and live outside `/home`.
-Exposing it on a VLAN also means adding that network to `IPAddressAllow` in the
-unit.
+Exposing it on a VLAN also means adding that network to `IPAddressAllow` in a
+drop-in (`sudo systemctl edit niflheimd`): `niflheimd install` rewrites the unit
+itself, so a change made there is lost on upgrade.
 
-Without TLS the token travels in clear text, so keep that network private. TLS
-(Go standard library, TLS 1.2 minimum) is on once `tls_cert_file` and
+TLS (Go standard library, TLS 1.2 minimum) is on once `tls_cert_file` and
 `tls_key_file` are set; the key must not be readable by others. Adding
 `tls_client_ca_file` makes scrapers present a certificate signed by that CA
 (mutual TLS), which replaces the token as the proof of identity. Certificates

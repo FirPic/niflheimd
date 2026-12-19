@@ -2,7 +2,6 @@ system:
   tick_interval_seconds: 5
   hysteresis_pwm_percent: 4
   log_level: "info"
-  log_file: ""   # empty: journal; a file must live in /var/log/niflheimd
   dry_run: false
 
 startup:
@@ -69,9 +68,8 @@ curves:
       50: 60
 
 # Prometheus endpoint, off by default (GET /metrics). Any address but loopback
-# needs a bearer token or client certificates, and the unit must allow that
-# network: add it to IPAddressAllow in the unit. Without TLS the token travels
-# in clear text: use a private VLAN.
+# needs TLS plus a bearer token or client certificates, and the unit must allow
+# that network: add it to IPAddressAllow in a drop-in (systemctl edit niflheimd).
 # metrics:
 #   listen: "127.0.0.1:9877"
 #   token_file: "/etc/niflheimd/metrics.token"   # chmod 640, root:niflheim, 16+ characters

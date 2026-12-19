@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - Optional Prometheus endpoint (`metrics.listen`): sensor temperatures, fan and
   per-curve PWM, hard limits, poll errors, reloads. The unit now allows
-  loopback TCP. Any other address requires a bearer token
-  (`metrics.token_file`) or client certificates; HTTPS and mutual TLS are
-  available through `metrics.tls_*`.
+  loopback TCP. Any other address requires HTTPS
+  (`metrics.tls_cert_file`, `metrics.tls_key_file`) and a bearer token
+  (`metrics.token_file`) or client certificates (mutual TLS).
 - SAS disk temperatures through SCSI LOG SENSE, including SAS disks whose
   transport sysfs hides (some HBAs).
 - `niflheimd` daemon: hwmon sensors (the hottest of all chips sharing a name,
@@ -45,12 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and rejects unknown command line arguments.
 - The hard limit is checked against the raw measurement, so a spike now trips it.
 - Unknown configuration keys, unknown log levels and inconsistent timings are
-  rejected. `ipmi_watchdog_timeout_seconds` and `control_socket` are obsolete:
-  accepted with a warning.
+  rejected, including the obsolete `ipmi_watchdog_timeout_seconds`, `control_socket`
+  and `system.log_file` (logs go to the journal).
 - `install.sh` is replaced by `niflheimd install`.
 - The unit has no capability left, a tighter sandbox and a bounded number of
-  restarts. The configuration belongs to `root`; `log_file` must live under
-  `/var/log/niflheimd`.
+  restarts. The configuration belongs to `root`. The unit no longer grants
+  raw disk access: `niflheimd install` adds a drop-in (`sas-disks.conf`) only
+  when a SAS disk is present. `udevadm trigger` is limited to the
+  ipmi subsystem, and the build requires Go 1.26.12 or later.
 - The daemon no longer shells out to `ipmitool`, `smartctl` or `sensors`.
 
 ### Known limitations

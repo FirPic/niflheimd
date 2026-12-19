@@ -70,7 +70,9 @@ func TestServiceUnit_Sandbox(t *testing.T) {
 		"ProtectSystem=strict",
 		"DevicePolicy=closed",
 		"DeviceAllow=char-ipmidev rw",
-		"DeviceAllow=block-sd r",
+		"ProtectProc=invisible",
+		"LimitCORE=0",
+		"RemoveIPC=yes",
 		"RestrictAddressFamilies=AF_UNIX",
 		"SystemCallFilter=@system-service",
 		"UMask=0077",
@@ -81,6 +83,21 @@ func TestServiceUnit_Sandbox(t *testing.T) {
 	}
 	if strings.Contains(unit, "CAP_SYS") {
 		t.Error("unit still grants a capability")
+	}
+	// Raw disk access is opt-in, through a drop-in (see the unit's comment).
+	for _, line := range strings.Split(unit, "\n") {
+		if strings.HasPrefix(line, "SupplementaryGroups=") || strings.HasPrefix(line, "DeviceAllow=block-sd") {
+			t.Errorf("unit grants raw disk access: %q", line)
+		}
+	}
+}
+
+func TestSASDisksDropIn(t *testing.T) {
+	drop := string(SASDisksDropIn)
+	for _, want := range []string{"[Service]", "SupplementaryGroups=disk", "DeviceAllow=block-sd r"} {
+		if !strings.Contains(drop, want) {
+			t.Errorf("drop-in does not contain %q", want)
+		}
 	}
 }
 

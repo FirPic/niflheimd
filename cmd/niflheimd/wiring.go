@@ -9,6 +9,7 @@ import (
 	"github.com/FirPic/niflheimd/internal/daemon"
 	"github.com/FirPic/niflheimd/internal/fanctl"
 	"github.com/FirPic/niflheimd/internal/ipmibus"
+	"github.com/FirPic/niflheimd/internal/sensor"
 	"github.com/FirPic/niflheimd/internal/sensor/hwmon"
 	"github.com/FirPic/niflheimd/internal/sensor/ipmi"
 )
@@ -20,11 +21,7 @@ func buildDeps(ctx context.Context, cfg *config.Config, hwmonRoot string, bus ip
 		if err != nil {
 			return daemon.Deps{}, err
 		}
-		specs = append(specs, daemon.SensorSpec{
-			Sensor:   s,
-			Interval: time.Duration(h.PollSeconds) * time.Second,
-			Window:   h.MovingAverageWindow,
-		})
+		specs = append(specs, newSpec(s, h.PollSeconds, h.MovingAverageWindow))
 	}
 
 	exhaust, err := exhaustSpec(ctx, cfg, bus)
@@ -66,11 +63,12 @@ func exhaustSpec(ctx context.Context, cfg *config.Config, bus ipmibus.Commander)
 	if err != nil {
 		return nil, err
 	}
-	return []daemon.SensorSpec{{
-		Sensor:   s,
-		Interval: time.Duration(exhaust.PollSeconds) * time.Second,
-		Window:   1,
-	}}, nil
+	return []daemon.SensorSpec{newSpec(s, exhaust.PollSeconds, 1)}, nil
+}
+
+// newSpec pairs a sensor with its poll interval and moving-average window.
+func newSpec(s sensor.Sensor, pollSeconds, window int) daemon.SensorSpec {
+	return daemon.SensorSpec{Sensor: s, Interval: time.Duration(pollSeconds) * time.Second, Window: window}
 }
 
 // checkUniqueNames rejects sensors sharing a name: their readings would

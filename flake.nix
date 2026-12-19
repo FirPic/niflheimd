@@ -13,7 +13,7 @@
         let pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
-            buildInputs = [ pkgs.go ];
+            buildInputs = [ pkgs.go_1_26 ];
           };
         }
       );

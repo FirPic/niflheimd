@@ -11,8 +11,7 @@ func validConfig() Config {
 		},
 		Startup: StartupConfig{StabilizationDelaySeconds: 30},
 		Failsafe: FailsafeConfig{
-			WatchdogTimeoutSeconds:     15,
-			IPMIWatchdogTimeoutSeconds: 30,
+			WatchdogTimeoutSeconds: 15,
 		},
 		IPMI: IPMIConfig{MinCommandIntervalMS: 250},
 		Sensors: SensorsConfig{
@@ -35,7 +34,6 @@ func validConfig() Config {
 			"disk":    {HardLimitCelsius: 55, Steps: map[int]int{35: 20, 45: 50}},
 			"exhaust": {HardLimitCelsius: 60, Steps: map[int]int{30: 20, 50: 60}},
 		},
-		ControlSocket: ControlSocketConfig{Path: "/run/niflheimd/control.sock"},
 	}
 }
 
@@ -222,7 +220,7 @@ func TestValidate_Metrics(t *testing.T) {
 		{"localhost", MetricsConfig{Listen: "localhost:9877"}, true},
 		{"ipv6 loopback", MetricsConfig{Listen: "[::1]:9877"}, true},
 		{"loopback with token", MetricsConfig{Listen: "127.0.0.1:9877", TokenFile: tok}, true},
-		{"vlan with token", MetricsConfig{Listen: "10.20.0.5:9877", TokenFile: tok}, true},
+		{"vlan, token without tls", MetricsConfig{Listen: "10.20.0.5:9877", TokenFile: tok}, false},
 		{"vlan, no auth", MetricsConfig{Listen: "10.20.0.5:9877"}, false},
 		{"vlan, tls only", MetricsConfig{Listen: "10.20.0.5:9877", TLSCertFile: crt, TLSKeyFile: key}, false},
 		{"vlan, tls and token", MetricsConfig{Listen: "10.20.0.5:9877", TLSCertFile: crt, TLSKeyFile: key, TokenFile: tok}, true},

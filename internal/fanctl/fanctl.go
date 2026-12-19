@@ -59,21 +59,20 @@ func Detect(ctx context.Context, c ipmibus.Commander, override string) (FanContr
 	if err != nil {
 		return nil, err
 	}
-	for _, e := range registry {
-		if e.id == id {
-			return e.new(c), nil
-		}
-	}
-	return nil, fmt.Errorf("%w: manufacturer ID %d (supported: %s)",
-		ErrUnsupportedVendor, id, strings.Join(Supported(), ", "))
+	return lookup(c, func(e entry) bool { return e.id == id }, fmt.Sprintf("manufacturer ID %d", id))
 }
 
 func byName(c ipmibus.Commander, name string) (FanController, error) {
+	return lookup(c, func(e entry) bool { return e.name == name }, fmt.Sprintf("%q", name))
+}
+
+// lookup builds the controller of the first registry entry that matches; what
+// names the wanted vendor in the error otherwise.
+func lookup(c ipmibus.Commander, match func(entry) bool, what string) (FanController, error) {
 	for _, e := range registry {
-		if e.name == name {
+		if match(e) {
 			return e.new(c), nil
 		}
 	}
-	return nil, fmt.Errorf("%w: %q (supported: %s)",
-		ErrUnsupportedVendor, name, strings.Join(Supported(), ", "))
+	return nil, fmt.Errorf("%w: %s (supported: %s)", ErrUnsupportedVendor, what, strings.Join(Supported(), ", "))
 }

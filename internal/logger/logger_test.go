@@ -7,9 +7,7 @@ import (
 )
 
 func TestSetLevel(t *testing.T) {
-	if _, err := InitLogger("info", ""); err != nil {
-		t.Fatalf("InitLogger: %v", err)
-	}
+	InitLogger("info")
 	ctx := context.Background()
 	if slog.Default().Enabled(ctx, slog.LevelDebug) {
 		t.Fatal("debug should be disabled at info level")

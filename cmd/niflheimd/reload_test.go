@@ -24,7 +24,6 @@ startup:
   stabilization_delay_seconds: 30
 failsafe:
   watchdog_timeout_seconds: 15
-  ipmi_watchdog_timeout_seconds: 30
 ipmi:
   min_command_interval_ms: 250
 sensors:
@@ -41,8 +40,6 @@ curves:
     steps:
       40: %d
       70: 60
-control_socket:
-  path: "/run/niflheimd/control.sock"
 `, tick, extra, step)
 }
 

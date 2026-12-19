@@ -70,7 +70,6 @@ func reloadOnce(path string, running *config.Config, bus intervalSetter, out cha
 		slog.Warn("these settings changed but need a restart to apply", "keys", restart)
 	}
 
-	warnDeprecated(next)
 	logger.SetLevel(next.System.LogLevel)
 	bus.SetMinInterval(time.Duration(next.IPMI.MinCommandIntervalMS) * time.Millisecond)
 

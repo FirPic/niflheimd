@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/FirPic/niflheimd/deploy"
+	"github.com/FirPic/niflheimd/internal/sensor/disk"
 )
 
 // Options controls an install or uninstall run.
@@ -24,13 +25,14 @@ type Options struct {
 	Geteuid    func() int
 }
 
-type paths struct{ binary, unit, rule, modules, configDir, config string }
+type paths struct{ binary, unit, dropIn, rule, modules, configDir, config string }
 
 func (o Options) paths() paths {
 	at := func(rel string) string { return filepath.Join(o.Root, rel) }
 	return paths{
 		binary:    at(deploy.BinaryPath),
 		unit:      at("etc/systemd/system/" + deploy.UnitName),
+		dropIn:    at("etc/systemd/system/" + deploy.UnitName + ".d/" + deploy.DropInName),
 		rule:      at("etc/udev/rules.d/" + deploy.UdevRuleName),
 		modules:   at("etc/modules-load.d/" + deploy.ModulesName),
 		configDir: at(deploy.ConfigDir),
@@ -68,10 +70,11 @@ func Install(o Options) error {
 		func() error { return o.loadModules() },
 		func() error { return o.writeFile(p.rule, deploy.UdevRule, 0o644) },
 		func() error { return o.systemRun("udevadm", "control", "--reload-rules") },
-		func() error { return o.systemRun("udevadm", "trigger") },
+		func() error { return o.systemRun("udevadm", "trigger", "--subsystem-match=ipmi", "--action=add") },
 		func() error { return o.installBinary(p.binary) },
 		func() error { return o.installConfig(p) },
 		func() error { return o.writeFile(p.unit, deploy.Service, 0o644) },
+		func() error { return o.installDiskAccess(p.dropIn) },
 		func() error { return o.systemRun("systemctl", "daemon-reload") },
 	}
 	for _, step := range steps {
@@ -101,11 +104,12 @@ func Uninstall(o Options) error {
 	if o.live() {
 		_ = o.systemRun("systemctl", "disable", "--now", deploy.UnitName)
 	}
-	for _, path := range []string{p.unit, p.rule, p.modules, p.binary} {
+	for _, path := range []string{p.unit, p.dropIn, p.rule, p.modules, p.binary} {
 		if err := o.remove(path); err != nil {
 			return err
 		}
 	}
+	_ = os.Remove(filepath.Dir(p.dropIn)) // only when empty: a "systemctl edit" file stays
 	for _, cmd := range [][]string{{"systemctl", "daemon-reload"}, {"udevadm", "control", "--reload-rules"}} {
 		if err := o.systemRun(cmd[0], cmd[1:]...); err != nil {
 			return err
@@ -114,6 +118,32 @@ func Uninstall(o Options) error {
 
 	o.say("\nKept %s and the %q user.", p.configDir, deploy.ServiceUser)
 	return nil
+}
+
+// installDiskAccess gives the service read access to the raw disks only when a
+// disk needs it, and takes it away again when none does.
+func (o Options) installDiskAccess(dropIn string) error {
+	if !o.needsDiskAccess() {
+		return o.remove(dropIn)
+	}
+	return o.writeFile(dropIn, deploy.SASDisksDropIn, 0o644)
+}
+
+// needsDiskAccess reports whether a disk is read with SCSI LOG SENSE: SAS, or a
+// kind sysfs does not tell (the daemon then asks the disk itself). ATA disks
+// use drivetemp and RAID volumes cannot be read at all.
+func (o Options) needsDiskAccess() bool {
+	sys := filepath.Join(o.Root, "sys")
+	names, err := disk.List(sys)
+	if err != nil {
+		return false
+	}
+	for _, name := range names {
+		if kind, err := disk.Detect(sys, name); err == nil && kind != disk.ATA && kind != disk.RAID {
+			return true
+		}
+	}
+	return false
 }
 
 func (o Options) ensureUser() error {
