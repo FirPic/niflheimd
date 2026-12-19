@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   while the fans are in manual mode, so a frozen OS ends with the host powered
   down instead of stale fan speeds. `niflheimd restore` stops it once the fans are
   back in automatic mode. Not tested on real hardware yet.
-- Release binaries carry a build provenance attestation
+- Release binaries carry a build provenance attestation (public repository only)
   (`gh attestation verify`).
 - `make lint` (staticcheck, also in CI) and `make cover`.
 
