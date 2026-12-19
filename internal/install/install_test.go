@@ -280,3 +280,49 @@ func TestInstall_DiskAccessOnlyForSASDisks(t *testing.T) {
 		t.Errorf("no SAS disk left: drop-in stat err = %v, want it removed", err)
 	}
 }
+
+func TestUninstall_NonRootRefused(t *testing.T) {
+	sys := &fakeSys{}
+	o, out := options(t, "/", sys)
+	o.Geteuid = func() int { return 1000 }
+
+	if err := Uninstall(o); err == nil || !strings.Contains(err.Error(), "root") {
+		t.Fatalf("err = %v, want an error mentioning root", err)
+	}
+	if len(sys.calls) != 0 || out.Len() != 0 {
+		t.Errorf("calls = %v, output = %q; want nothing done before the check", sys.calls, out.String())
+	}
+}
+
+func TestUninstall_DryRunRemovesNothing(t *testing.T) {
+	root := t.TempDir()
+	o, _ := options(t, root, &fakeSys{})
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	dropInDir := filepath.Join(root, "etc/systemd/system/niflheimd.service.d")
+	if err := os.MkdirAll(dropInDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	o.DryRun = true
+	if err := Uninstall(o); err != nil {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	for _, rel := range []string{"usr/local/bin/niflheimd", "etc/systemd/system/niflheimd.service", "etc/systemd/system/niflheimd.service.d"} {
+		if _, err := os.Stat(filepath.Join(root, rel)); err != nil {
+			t.Errorf("dry-run removed %s: %v", rel, err)
+		}
+	}
+}
+
+func TestInstall_FailsWhenTheRootIsNotADirectory(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(root, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := options(t, root, &fakeSys{})
+	if err := Install(o); err == nil {
+		t.Fatal("want an error when nothing can be written")
+	}
+}

@@ -78,7 +78,43 @@ func TestCheckWatchdog(t *testing.T) {
 	for _, c := range cases {
 		err := checkWatchdog(c.tick, c.bmc, c.usec)
 		if (err != nil) != c.wantErr {
-			t.Errorf("checkWatchdog(%d, %q) = %v, wantErr %v", c.tick, c.usec, err, c.wantErr)
+			t.Errorf("checkWatchdog(%d, %d, %q) = %v, wantErr %v", c.tick, c.bmc, c.usec, err, c.wantErr)
+		}
+	}
+}
+
+func TestDispatch_ExitCodes(t *testing.T) {
+	empty := filepath.Join(t.TempDir(), "empty.yaml")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"version command", []string{"version"}, 0},
+		{"version flag", []string{"-version"}, 0},
+		{"unknown flag", []string{"-nope"}, 2},
+		{"missing configuration", []string{"-config", "/nonexistent/config.yaml"}, 1},
+		{"invalid configuration", []string{"-config", empty}, 1},
+	}
+	for _, c := range cases {
+		if got := dispatch(c.args); got != c.want {
+			t.Errorf("%s: dispatch(%v) = %d, want %d", c.name, c.args, got, c.want)
+		}
+	}
+}
+
+// Upgrading and rolling back replace a root-owned binary: they must refuse
+// before touching the network or the disk.
+func TestDispatch_UpgradeAndRollbackNeedRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root")
+	}
+	for _, cmd := range []string{"upgrade", "rollback"} {
+		if got := dispatch([]string{cmd}); got != 1 {
+			t.Errorf("dispatch(%q) = %d, want 1", cmd, got)
 		}
 	}
 }
