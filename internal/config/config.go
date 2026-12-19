@@ -34,6 +34,18 @@ type Config struct {
 // MetricsConfig enables the Prometheus endpoint; an empty Listen disables it.
 type MetricsConfig struct {
 	Listen string `yaml:"listen"` // host:port, for example 127.0.0.1:9877
+	// TokenFile holds the bearer token scrapers must send. Required unless
+	// Listen is a loopback address.
+	TokenFile string `yaml:"token_file"`
+}
+
+func isLoopback(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 type SystemConfig struct {
@@ -170,6 +182,12 @@ func (c *Config) Validate() error {
 		if _, port, err := net.SplitHostPort(c.Metrics.Listen); err != nil || port == "" {
 			return fmt.Errorf("metrics.listen %q must be host:port", c.Metrics.Listen)
 		}
+		if !isLoopback(c.Metrics.Listen) && c.Metrics.TokenFile == "" {
+			return fmt.Errorf("metrics.listen %q is not a loopback address: metrics.token_file is required", c.Metrics.Listen)
+		}
+	}
+	if c.Metrics.Listen == "" && c.Metrics.TokenFile != "" {
+		return fmt.Errorf("metrics.token_file is set but metrics.listen is empty")
 	}
 	if err := validateCurves(c.Curves); err != nil {
 		return err

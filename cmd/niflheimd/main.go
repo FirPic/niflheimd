@@ -110,7 +110,7 @@ func serve(configPath string) error {
 }
 
 func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error {
-	reg, err := startMetrics(ctx, cfg.Metrics.Listen)
+	reg, err := startMetrics(ctx, cfg.Metrics)
 	if err != nil {
 		return err
 	}
@@ -150,21 +150,49 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	return daemon.Run(ctx, deps)
 }
 
+// readToken returns the bearer token in path. The file must not be readable by
+// "other": the token is the only thing between the network and the metrics.
+func readToken(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("metrics.token_file: %w", err)
+	}
+	if info.Mode().Perm()&0o007 != 0 {
+		return "", fmt.Errorf("metrics.token_file %s is readable by everyone: chmod 640 it", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("metrics.token_file: %w", err)
+	}
+	token := strings.TrimSpace(string(data))
+	if len(token) < 16 {
+		return "", fmt.Errorf("metrics.token_file %s: the token must be at least 16 characters", path)
+	}
+	return token, nil
+}
+
 // startMetrics binds listen and serves /metrics until ctx is done. An empty
 // listen disables the endpoint and returns a nil registry, which records nothing.
-func startMetrics(ctx context.Context, listen string) (*metrics.Registry, error) {
-	if listen == "" {
+func startMetrics(ctx context.Context, cfg config.MetricsConfig) (*metrics.Registry, error) {
+	if cfg.Listen == "" {
 		return nil, nil
 	}
-	ln, err := metrics.Listen(listen)
+	var token string
+	if cfg.TokenFile != "" {
+		var err error
+		if token, err = readToken(cfg.TokenFile); err != nil {
+			return nil, err
+		}
+	}
+	ln, err := metrics.Listen(cfg.Listen)
 	if err != nil {
 		return nil, err
 	}
 	reg := metrics.New()
 	reg.Gauge("niflheimd_build_info", "Always 1; the version is a label.", 1, "version", version)
 	reg.Gauge("niflheimd_start_time_seconds", "Unix time the process started.", float64(time.Now().Unix()))
-	go reg.Serve(ctx, ln)
-	slog.Info("metrics endpoint listening", "addr", ln.Addr().String())
+	go reg.Serve(ctx, ln, token)
+	slog.Info("metrics endpoint listening", "addr", ln.Addr().String(), "auth", token != "")
 	return reg, nil
 }
 

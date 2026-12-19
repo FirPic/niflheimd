@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - Optional Prometheus endpoint (`metrics.listen`): sensor temperatures, fan and
   per-curve PWM, hard limits, poll errors, reloads. The unit now allows
-  loopback TCP.
+  loopback TCP. Any other address requires a bearer token
+  (`metrics.token_file`).
 - SAS disk temperatures through SCSI LOG SENSE, including SAS disks whose
   transport sysfs hides (some HBAs).
 - `niflheimd` daemon: hwmon sensors (the hottest of all chips sharing a name,

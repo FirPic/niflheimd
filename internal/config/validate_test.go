@@ -210,12 +210,28 @@ func TestValidate_TimingsMustBeConsistent(t *testing.T) {
 	}
 }
 
-func TestValidate_MetricsListen(t *testing.T) {
-	for listen, ok := range map[string]bool{"": true, "127.0.0.1:9877": true, ":9877": true, "9877": false, "localhost": false} {
+func TestValidate_Metrics(t *testing.T) {
+	for _, c := range []struct {
+		listen, token string
+		ok            bool
+	}{
+		{"", "", true},
+		{"127.0.0.1:9877", "", true},
+		{"localhost:9877", "", true},
+		{"[::1]:9877", "", true},
+		{"127.0.0.1:9877", "/etc/niflheimd/token", true},
+		{"10.20.0.5:9877", "/etc/niflheimd/token", true},
+		{"10.20.0.5:9877", "", false}, // reachable beyond loopback: needs a token
+		{":9877", "", false},          // every interface
+		{"0.0.0.0:9877", "", false},
+		{"9877", "", false},
+		{"localhost", "", false},
+		{"", "/etc/niflheimd/token", false}, // a token with no endpoint is a typo
+	} {
 		cfg := validConfig()
-		cfg.Metrics.Listen = listen
-		if err := cfg.Validate(); (err == nil) != ok {
-			t.Errorf("listen %q: err = %v, want ok=%v", listen, err, ok)
+		cfg.Metrics = MetricsConfig{Listen: c.listen, TokenFile: c.token}
+		if err := cfg.Validate(); (err == nil) != c.ok {
+			t.Errorf("listen %q token %q: err = %v, want ok=%v", c.listen, c.token, err, c.ok)
 		}
 	}
 }

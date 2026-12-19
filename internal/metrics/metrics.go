@@ -5,6 +5,8 @@ package metrics
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"fmt"
 	"io"
 	"net"
@@ -128,11 +130,42 @@ func Listen(addr string) (net.Listener, error) {
 	return ln, nil
 }
 
-// Serve answers /metrics on ln until ctx is done.
-func (r *Registry) Serve(ctx context.Context, ln net.Listener) {
+// handler serves GET and HEAD on /metrics only. A non-empty token must be
+// presented as "Authorization: Bearer <token>".
+func (r *Registry) handler(token string) http.Handler {
+	want := sha256.Sum256([]byte(token))
 	mux := http.NewServeMux()
-	mux.Handle("/metrics", r)
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodGet && req.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if token != "" {
+			// Hashing first makes the comparison constant-time whatever the length.
+			got := sha256.Sum256([]byte(strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")))
+			if !strings.HasPrefix(req.Header.Get("Authorization"), "Bearer ") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="niflheimd"`)
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+		}
+		r.ServeHTTP(w, req)
+	})
+	return mux
+}
+
+// Serve answers /metrics on ln until ctx is done. A non-empty token makes
+// every request authenticate with it.
+func (r *Registry) Serve(ctx context.Context, ln net.Listener, token string) {
+	srv := &http.Server{
+		Handler:           r.handler(token),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    8 << 10,
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)

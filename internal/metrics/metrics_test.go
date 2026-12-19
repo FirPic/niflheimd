@@ -56,7 +56,7 @@ func TestServeAnswersMetricsAndStopsWithContext(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { r.Serve(ctx, ln); close(done) }()
+	go func() { r.Serve(ctx, ln, ""); close(done) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/metrics")
 	if err != nil {
@@ -69,4 +69,55 @@ func TestServeAnswersMetricsAndStopsWithContext(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestHandlerAuthAndMethods(t *testing.T) {
+	r := New()
+	r.Gauge("up", "up", 1)
+	srv := httptest.NewServer(r.handler("s3cret"))
+	defer srv.Close()
+
+	do := func(method, path, auth string) int {
+		req, _ := http.NewRequest(method, srv.URL+path, nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, c := range []struct {
+		method, path, auth string
+		want               int
+	}{
+		{"GET", "/metrics", "Bearer s3cret", 200},
+		{"HEAD", "/metrics", "Bearer s3cret", 200},
+		{"GET", "/metrics", "", 401},
+		{"GET", "/metrics", "Bearer wrong", 401},
+		{"GET", "/metrics", "s3cret", 401},
+		{"GET", "/metrics", "Basic s3cret", 401},
+		{"POST", "/metrics", "Bearer s3cret", 405},
+		{"GET", "/", "Bearer s3cret", 404},
+	} {
+		if got := do(c.method, c.path, c.auth); got != c.want {
+			t.Errorf("%s %s auth=%q: status %d, want %d", c.method, c.path, c.auth, got, c.want)
+		}
+	}
+}
+
+func TestHandlerWithoutTokenIsOpen(t *testing.T) {
+	r := New()
+	srv := httptest.NewServer(r.handler(""))
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
 }

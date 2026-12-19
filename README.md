@@ -160,9 +160,22 @@ curves:
 ### Metrics
 
 Set `metrics.listen` (for example `127.0.0.1:9877`) to serve Prometheus metrics
-on `/metrics`; it is off by default and needs a restart to change. The unit
-allows loopback traffic only. Hardware temperatures that `node_exporter` already
-exposes are not duplicated.
+on `/metrics`; it is off by default and needs a restart to change. Hardware
+temperatures that `node_exporter` already exposes are not duplicated.
+
+Hardening: only `GET` and `HEAD` on `/metrics`, with request timeouts and a
+header size cap. The unit allows loopback traffic only. An address other than
+loopback is refused at startup unless `metrics.token_file` is set: scrapers must
+then send `Authorization: Bearer <token>` (Prometheus: `authorization.credentials_file`).
+The file must be `chmod 640`, hold 16 characters or more, and live outside `/home`.
+Exposing it on a VLAN also means adding that network to `IPAddressAllow` in the
+unit. The token travels in clear text, so keep that network private.
+
+```yaml
+metrics:
+  listen: "10.20.0.5:9877"
+  token_file: "/etc/niflheimd/metrics.token"
+```
 
 | Metric | Labels | Meaning |
 |---|---|---|
