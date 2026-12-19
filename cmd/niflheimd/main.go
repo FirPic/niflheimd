@@ -50,6 +50,12 @@ func dispatch(args []string) int {
 		return runInstall(rest, false, os.Stdout)
 	case "uninstall":
 		return runInstall(rest, true, os.Stdout)
+	case "update":
+		return runUpdate(os.Stdout)
+	case "upgrade":
+		return runUpgrade(os.Stdout)
+	case "rollback":
+		return runRollback(os.Stdout)
 	default:
 		return runDaemonCmd(rest)
 	}

@@ -131,6 +131,9 @@ Other commands:
 | `niflheimd` / `niflheimd run` | Run the daemon (`-config` selects the file) |
 | `niflheimd restore` | Hand fan control back to the BMC; run by systemd after the service stops. Takes `ipmi.vendor` from the configuration (`-config`, `-vendor`). It writes to the BMC even when `dry_run` is set: asking for automatic mode is harmless |
 | `niflheimd install -dry-run` | Show what `install` would do without doing it |
+| `niflheimd update` | Check whether a newer release exists (changes nothing) |
+| `niflheimd upgrade` | Download the latest release, verify it, install it and restart the service (`sudo`; only for the binary installed by `niflheimd install`) |
+| `niflheimd rollback` | Go back to the binary the last `upgrade` replaced (`upgrade` does it by itself if the install fails or the service does not stay up) |
 | `niflheimd uninstall` | Remove the unit, rule and binary; keeps the configuration and the user |
 | `niflheimd version` | Print the version |
 
