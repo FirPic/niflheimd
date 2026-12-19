@@ -1,13 +1,14 @@
 package ipmi
 
 import (
+	"encoding/hex"
 	"math"
 	"testing"
 )
 
 // fullRecord encodes an SDR Full Sensor Record (type 0x01) with a Celsius base unit.
 func fullRecord(number byte, name string, m, b, bExp, rExp int, format byte) []byte {
-	rec := make([]byte, 43+len(name))
+	rec := make([]byte, 48+len(name))
 	rec[2] = 0x51
 	rec[3] = 0x01
 	rec[4] = byte(len(rec) - 5)
@@ -19,8 +20,8 @@ func fullRecord(number byte, name string, m, b, bExp, rExp int, format byte) []b
 	rec[26] = byte(b & 0x3FF)
 	rec[27] = byte((b&0x3FF)>>8) << 6
 	rec[29] = byte(rExp&0xF)<<4 | byte(bExp&0xF)
-	rec[42] = 0xC0 | byte(len(name))
-	copy(rec[43:], name)
+	rec[47] = 0xC0 | byte(len(name))
+	copy(rec[48:], name)
 	return rec
 }
 
@@ -77,11 +78,20 @@ func TestParseFull_Rejects(t *testing.T) {
 		"non-linear":        func(r []byte) []byte { r[23] = 1; return r },
 		"not celsius":       func(r []byte) []byte { r[21] = 4; return r },
 		"truncated":         func(r []byte) []byte { return r[:30] },
-		"name past the end": func(r []byte) []byte { r[42] = 0xC0 | 31; return r },
+		"name past the end": func(r []byte) []byte { r[47] = 0xC0 | 31; return r },
 	}
 	for name, fn := range mutate {
 		if _, err := parseFull(fn(good())); err == nil {
 			t.Errorf("%s: expected an error, got nil", name)
 		}
+	}
+}
+
+// Real "Exhaust Temp" record captured from a Dell iDRAC.
+func TestParseFull_RealDellRecord(t *testing.T) {
+	rec, _ := hex.DecodeString("190051013720000107017d540101000000001b0000010000010280c230000797c58bff00ffcbc60083880101000000cc457868617573742054656d70")
+	f, err := parseFull(rec)
+	if err != nil || f.name != "Exhaust Temp" || f.number != 1 {
+		t.Errorf("parseFull = %+v, %v; want Exhaust Temp, number 1", f, err)
 	}
 }
