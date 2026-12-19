@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
 ### Added
 - `failsafe.bmc_watchdog_seconds` (off by default): arms the BMC's IPMI watchdog
   while the fans are in manual mode, so a frozen OS ends with the host powered
