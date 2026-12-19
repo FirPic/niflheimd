@@ -27,6 +27,8 @@ RuntimeDirectory=niflheimd
 RuntimeDirectoryMode=0750
 
 # Raw I/O for disk access
+# (SupplementaryGroups: the disks are root:disk, read by SCSI LOG SENSE for SAS temperatures)
+SupplementaryGroups=disk
 AmbientCapabilities=CAP_SYS_RAWIO
 CapabilityBoundingSet=CAP_SYS_RAWIO
 

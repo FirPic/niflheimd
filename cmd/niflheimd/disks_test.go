@@ -159,3 +159,14 @@ func TestDiskSpecs_ExplicitWithoutChipFails(t *testing.T) {
 		t.Errorf("err = %v, want it to mention drivetemp", err)
 	}
 }
+
+func TestDiskSpecs_ExplicitSasNotAnSCSIDeviceFails(t *testing.T) {
+	h := newFakeHost(t)
+	h.addDisk(t, "sda", "SEAGATE ", "ST1000NX0453", false)
+	path := h.byID(t, "wwn-0x5000", "sda")
+
+	_, err := diskSpecs(disksConfig(config.DiskDeviceConfig{Path: path, Type: "sas"}), h.sys, h.dev)
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("err = %v, want an error naming %s", err, path)
+	}
+}
