@@ -46,10 +46,10 @@ func Detect(sysRoot, name string) (Kind, error) {
 	model, _ := readTrimmed(filepath.Join(device, "model"))
 
 	switch {
-	case vendor == "ATA":
-		return ATA, nil
 	case isRAIDModel(model):
 		return RAID, nil
+	case vendor == "ATA":
+		return ATA, nil
 	case strings.Contains(resolved, "end_device"):
 		return SAS, nil
 	}
