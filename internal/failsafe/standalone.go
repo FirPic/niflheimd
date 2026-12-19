@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/FirPic/niflheimd/internal/bmcwatchdog"
 	"github.com/FirPic/niflheimd/internal/fanctl"
 	"github.com/FirPic/niflheimd/internal/ipmibus"
 )
@@ -25,7 +26,10 @@ func RestoreAuto(c ipmibus.Commander, vendorOverride string) error {
 	if err != nil {
 		return err
 	}
-	return RestoreWithRetry(fan, restoreAttempts, restoreDelay, restoreTimeout)
+	// The daemon may have died with the BMC watchdog armed: stop it once auto mode
+	// is back, or the BMC would power the host down. Off in the config or not,
+	// only a timer of this package's own use is stopped.
+	return RestoreWithRetry(bmcwatchdog.Wrap(fan, c, 0), restoreAttempts, restoreDelay, restoreTimeout)
 }
 
 // detectWithRetry gives a momentarily busy BMC the same number of chances as

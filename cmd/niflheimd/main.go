@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/FirPic/niflheimd/deploy"
+	"github.com/FirPic/niflheimd/internal/bmcwatchdog"
 	"github.com/FirPic/niflheimd/internal/config"
 	"github.com/FirPic/niflheimd/internal/daemon"
 	"github.com/FirPic/niflheimd/internal/failsafe"
@@ -96,7 +97,7 @@ func serve(configPath string) error {
 	}
 	logger.InitLogger(cfg.System.LogLevel)
 
-	if err := checkWatchdog(cfg.System.TickIntervalSeconds, os.Getenv("WATCHDOG_USEC")); err != nil {
+	if err := checkWatchdog(cfg.System.TickIntervalSeconds, cfg.Failsafe.BMCWatchdogSeconds, os.Getenv("WATCHDOG_USEC")); err != nil {
 		return err
 	}
 
@@ -131,6 +132,9 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	if err != nil {
 		return err
 	}
+	if s := cfg.Failsafe.BMCWatchdogSeconds; s > 0 {
+		fan = bmcwatchdog.Wrap(fan, bus, time.Duration(s)*time.Second)
+	}
 	deps, err := buildDeps(ctx, cfg, hwmonRoot, bus, fan)
 	if err != nil {
 		return err
@@ -153,8 +157,10 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 }
 
 // checkWatchdog compares the tick, which is when systemd is petted, with the
-// watchdog period systemd passes in WATCHDOG_USEC (empty without one).
-func checkWatchdog(tickSeconds int, watchdogUSec string) error {
+// watchdog period systemd passes in WATCHDOG_USEC (empty without one). The BMC
+// watchdog, when on, must outlast two such periods: systemd gets the first
+// chance to kill a hung daemon and run restore, which stops the BMC timer.
+func checkWatchdog(tickSeconds, bmcSeconds int, watchdogUSec string) error {
 	if watchdogUSec == "" {
 		return nil
 	}
@@ -162,8 +168,12 @@ func checkWatchdog(tickSeconds int, watchdogUSec string) error {
 	if err != nil {
 		return fmt.Errorf("parse WATCHDOG_USEC: %w", err)
 	}
-	if limit := time.Duration(usec) * time.Microsecond / 2; time.Duration(tickSeconds)*time.Second > limit {
-		return fmt.Errorf("system.tick_interval_seconds (%d) must be at most half the systemd watchdog period (%s)", tickSeconds, 2*limit)
+	period := time.Duration(usec) * time.Microsecond
+	if time.Duration(tickSeconds)*time.Second > period/2 {
+		return fmt.Errorf("system.tick_interval_seconds (%d) must be at most half the systemd watchdog period (%s)", tickSeconds, period)
+	}
+	if bmcSeconds > 0 && time.Duration(bmcSeconds)*time.Second < 2*period {
+		return fmt.Errorf("failsafe.bmc_watchdog_seconds (%d) must be at least twice the systemd watchdog period (%s): systemd must get the first chance to recover a hung daemon", bmcSeconds, period)
 	}
 	return nil
 }

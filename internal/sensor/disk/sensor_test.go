@@ -16,10 +16,6 @@ type rig struct {
 	tempP  string
 	now    time.Time
 	sensor *Sensor
-	reads  int
-	writes int
-	rSect  int
-	wSect  int
 }
 
 func newRig(t *testing.T, idleAfter time.Duration) *rig {

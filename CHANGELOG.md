@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
+### Added
+- `failsafe.bmc_watchdog_seconds` (off by default): arms the BMC's IPMI watchdog
+  while the fans are in manual mode, so a frozen OS ends with the host powered
+  down instead of stale fan speeds. `niflheimd restore` stops it once the fans are
+  back in automatic mode. Not tested on real hardware yet.
+- Release binaries carry a build provenance attestation
+  (`gh attestation verify`).
+- `make lint` (staticcheck, also in CI) and `make cover`.
+
+### Fixed
+- `niflheimd uninstall -dry-run` no longer removes the empty drop-in directory.
+
+### Changed
+- The release workflow only runs for `vMAJOR.MINOR.PATCH` tags, and builds with
+  the exact Go version of `go.mod`.
+
+## [1.0.1] - 2026-12-19
+
 ### Added
 - `niflheimd update` and `niflheimd upgrade`. `upgrade` checks the downloaded
   binary against the release's `SHA256SUMS` and its reported version before

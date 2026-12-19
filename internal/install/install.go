@@ -109,7 +109,9 @@ func Uninstall(o Options) error {
 			return err
 		}
 	}
-	_ = os.Remove(filepath.Dir(p.dropIn)) // only when empty: a "systemctl edit" file stays
+	if !o.DryRun {
+		_ = os.Remove(filepath.Dir(p.dropIn)) // only when empty: a "systemctl edit" file stays
+	}
 	for _, cmd := range [][]string{{"systemctl", "daemon-reload"}, {"udevadm", "control", "--reload-rules"}} {
 		if err := o.systemRun(cmd[0], cmd[1:]...); err != nil {
 			return err

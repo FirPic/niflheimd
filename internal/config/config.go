@@ -16,6 +16,8 @@ import (
 const (
 	defaultDiskIdleAfterSeconds = 600
 	maxStabilizationSeconds     = 60
+	// maxBMCWatchdogSeconds is the IPMI countdown limit: 16 bits of 100 ms.
+	maxBMCWatchdogSeconds = 6553
 	// DefaultMinCommandIntervalMS paces commands sent without a configuration.
 	DefaultMinCommandIntervalMS = 250
 )
@@ -92,7 +94,27 @@ type StartupConfig struct {
 }
 
 type FailsafeConfig struct {
+	// WatchdogTimeoutSeconds is how long a silent sensor is tolerated.
 	WatchdogTimeoutSeconds int `yaml:"watchdog_timeout_seconds"`
+	// BMCWatchdogSeconds arms the BMC's own watchdog while the fans are in
+	// manual mode: if nothing pets it in time, the BMC powers the host down.
+	// Zero (the default) leaves it off.
+	BMCWatchdogSeconds int `yaml:"bmc_watchdog_seconds"`
+}
+
+func (f FailsafeConfig) validateBMCWatchdog(tickSeconds int) error {
+	switch {
+	case f.BMCWatchdogSeconds < 0:
+		return fmt.Errorf("failsafe.bmc_watchdog_seconds cannot be negative")
+	case f.BMCWatchdogSeconds == 0:
+		return nil
+	case f.BMCWatchdogSeconds > maxBMCWatchdogSeconds:
+		return fmt.Errorf("failsafe.bmc_watchdog_seconds cannot exceed %d", maxBMCWatchdogSeconds)
+	case f.BMCWatchdogSeconds < 3*tickSeconds:
+		// One missed tick must not power the host down.
+		return fmt.Errorf("failsafe.bmc_watchdog_seconds (%d) must be at least 3 times system.tick_interval_seconds (%d)", f.BMCWatchdogSeconds, tickSeconds)
+	}
+	return nil
 }
 
 type IPMIConfig struct {
@@ -197,6 +219,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Failsafe.WatchdogTimeoutSeconds <= 0 {
 		return fmt.Errorf("failsafe.watchdog_timeout_seconds must be > 0")
+	}
+	if err := c.Failsafe.validateBMCWatchdog(c.System.TickIntervalSeconds); err != nil {
+		return err
 	}
 	if c.IPMI.MinCommandIntervalMS < 0 {
 		return fmt.Errorf("ipmi.min_command_interval_ms cannot be negative")
