@@ -70,6 +70,7 @@ func TestServiceUnit_Sandbox(t *testing.T) {
 		"ProtectSystem=strict",
 		"DevicePolicy=closed",
 		"DeviceAllow=char-ipmidev rw",
+		"DeviceAllow=block-sd r",
 		"RestrictAddressFamilies=AF_UNIX",
 		"SystemCallFilter=@system-service",
 		"UMask=0077",
