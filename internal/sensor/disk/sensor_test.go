@@ -189,3 +189,26 @@ func TestPoll_ZeroIdleAfterAlwaysReads(t *testing.T) {
 		t.Errorf("Poll with IdleAfter 0 = %d, want 51 (gating disabled)", got)
 	}
 }
+
+func TestSensor_SASReadsThroughSCSI(t *testing.T) {
+	sys := t.TempDir()
+	writeDisk(t, sys, "sda", "SEAGATE ", "ST1000NX0453", "host0/target0:0:0/0:0:0:0")
+	if err := os.WriteFile(filepath.Join(sys, "block", "sda", "stat"), []byte("0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var asked string
+	s, err := New(Config{SysRoot: sys, DevRoot: "/r", Name: "sda", Kind: SAS, Now: time.Now,
+		ReadSCSI: func(path string) (int, error) { asked = path; return 28, nil }})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if got, err := s.Poll(context.Background()); err != nil || got != 28 || asked != "/r/dev/sda" {
+		t.Errorf("Poll = %d, %v (read %q); want 28 from /r/dev/sda", got, err, asked)
+	}
+
+	_, err = New(Config{SysRoot: sys, Name: "sda", Kind: SAS,
+		ReadSCSI: func(string) (int, error) { return 0, fmt.Errorf("boom") }})
+	if err == nil {
+		t.Error("New with an unreadable SAS disk: expected an error")
+	}
+}

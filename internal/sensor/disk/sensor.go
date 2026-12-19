@@ -28,13 +28,20 @@ type Config struct {
 	Curve     string
 	IdleAfter time.Duration
 	Now       func() time.Time
+
+	// Kind selects how the temperature is read: SAS asks the disk with SCSI
+	// LOG SENSE through DevRoot/dev/<Name>; anything else uses drivetemp.
+	Kind    Kind
+	DevRoot string
+	// ReadSCSI replaces the SG_IO reader (tests only).
+	ReadSCSI func(path string) (int, error)
 }
 
-// Sensor reads one disk's temperature through its drivetemp hwmon chip, but
-// only while the disk has recently been in use, so it does not wake it.
+// Sensor reads one disk's temperature (drivetemp for ATA, SCSI LOG SENSE for
+// SAS), but only while the disk has recently been in use, so it does not wake it.
 type Sensor struct {
 	cfg      Config
-	chip     string
+	read     func() (int, error)
 	statPath string
 
 	mu         sync.Mutex
@@ -47,18 +54,29 @@ type Sensor struct {
 	activity   Activity
 }
 
-// New binds the disk to its drivetemp chip so a missing module fails at startup.
+// New binds the disk to its temperature source, so a missing drivetemp module or an
+// unreadable SAS disk fails at startup.
 func New(cfg Config) (*Sensor, error) {
+	s := &Sensor{cfg: cfg, statPath: filepath.Join(cfg.SysRoot, "block", cfg.Name, "stat")}
+	if cfg.Kind == SAS {
+		path, readSCSI := filepath.Join(cfg.DevRoot, "dev", cfg.Name), cfg.ReadSCSI
+		if readSCSI == nil {
+			readSCSI = readSCSITemperature
+		}
+		s.read = func() (int, error) { return readSCSI(path) }
+		if _, err := s.read(); err != nil {
+			return nil, fmt.Errorf("disk %s: %w", cfg.Name, err)
+		}
+		return s, nil
+	}
+
 	device := filepath.Join(cfg.SysRoot, "block", cfg.Name, "device")
 	chip, err := hwmon.FindChipForDevice(filepath.Join(cfg.SysRoot, "class", "hwmon"), "drivetemp", device)
 	if err != nil {
 		return nil, fmt.Errorf("disk %s: %w (is the drivetemp module loaded? try: modprobe drivetemp)", cfg.Name, err)
 	}
-	return &Sensor{
-		cfg:      cfg,
-		chip:     chip,
-		statPath: filepath.Join(cfg.SysRoot, "block", cfg.Name, "stat"),
-	}, nil
+	s.read = func() (int, error) { return hwmon.ReadTemperature(chip) }
+	return s, nil
 }
 
 func (s *Sensor) Name() string      { return "disk_" + s.cfg.Name }
@@ -95,7 +113,7 @@ func (s *Sensor) Poll(_ context.Context) (int, error) {
 		return s.value, nil
 	}
 
-	temp, err := hwmon.ReadTemperature(s.chip)
+	temp, err := s.read()
 	if err != nil {
 		return 0, fmt.Errorf("disk %s: %w", s.cfg.Name, err)
 	}
