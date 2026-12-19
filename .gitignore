@@ -3,3 +3,7 @@
 /niflheimctl
 .direnv/
 /docs/superpowers/
+
+# Per-machine configurations; only the example is tracked.
+*.config.yaml
+!example.config.yaml
