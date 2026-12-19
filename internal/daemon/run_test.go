@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/FirPic/niflheimd/internal/config"
+	"github.com/FirPic/niflheimd/internal/metrics"
 )
 
 type fakeFan struct {
@@ -413,5 +415,49 @@ func TestRun_StopDuringStabilizationNotifiesStopping(t *testing.T) {
 	}
 	if got := n.List(); !slices.Equal(got, []string{"STOPPING=1"}) {
 		t.Errorf("notifications = %v, want [STOPPING=1]", got)
+	}
+}
+
+func TestRun_ExposesMetrics(t *testing.T) {
+	fan, n := newFakeFan(), &notifications{}
+	d := deps(fan, n, fakeSensor{name: "cpu0", value: 60})
+	d.Metrics = metrics.New()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := runAsync(ctx, d)
+
+	<-fan.pwmSeen
+	rec := httptest.NewRecorder()
+	d.Metrics.ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	cancel()
+	if err := wait(t, done); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	body := rec.Body.String()
+	for _, want := range []string{
+		`niflheimd_sensor_temperature_celsius{sensor="cpu0",curve="cpu"} 60`,
+		`niflheimd_curve_pwm_percent{curve="cpu"} 40`,
+		`niflheimd_fan_pwm_percent 40`,
+		`niflheimd_curve_hard_limit_celsius{curve="cpu"} 80`,
+		`niflheimd_dry_run 0`,
+	} {
+		if !strings.Contains(body, want+"\n") {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
+	}
+}
+
+func TestCountedSensor_CountsFailedPolls(t *testing.T) {
+	reg := metrics.New()
+	s := &session{d: Deps{Metrics: reg}}
+	c := countedSensor{fakeSensor{name: "cpu0", fail: true}, s}
+	if _, err := c.Poll(context.Background()); err == nil {
+		t.Fatal("want error")
+	}
+	rec := httptest.NewRecorder()
+	reg.ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	if want := `niflheimd_sensor_poll_errors_total{sensor="cpu0"} 1`; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("missing %q in:\n%s", want, rec.Body)
 	}
 }

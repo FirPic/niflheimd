@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"sort"
 
@@ -27,6 +28,12 @@ type Config struct {
 	Sensors       SensorsConfig       `yaml:"sensors"`
 	Curves        CurvesConfig        `yaml:"curves"`
 	ControlSocket ControlSocketConfig `yaml:"control_socket"`
+	Metrics       MetricsConfig       `yaml:"metrics"`
+}
+
+// MetricsConfig enables the Prometheus endpoint; an empty Listen disables it.
+type MetricsConfig struct {
+	Listen string `yaml:"listen"` // host:port, for example 127.0.0.1:9877
 }
 
 type SystemConfig struct {
@@ -158,6 +165,11 @@ func (c *Config) Validate() error {
 	}
 	if _, ok := logger.ParseLevel(c.System.LogLevel); !ok {
 		return fmt.Errorf("system.log_level %q is unknown (debug, info, warn or error)", c.System.LogLevel)
+	}
+	if c.Metrics.Listen != "" {
+		if _, port, err := net.SplitHostPort(c.Metrics.Listen); err != nil || port == "" {
+			return fmt.Errorf("metrics.listen %q must be host:port", c.Metrics.Listen)
+		}
 	}
 	if err := validateCurves(c.Curves); err != nil {
 		return err

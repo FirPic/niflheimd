@@ -17,6 +17,7 @@ type Arbiter struct {
 	curves     config.CurvesConfig
 	hysteresis int
 	lastPWM    int
+	curvePWM   map[string]int
 }
 
 // NewArbiter creates an Arbiter over the given named curves, using
@@ -37,6 +38,7 @@ func (a *Arbiter) CalculatePWM(tempsByCurve map[string]int) (int, error) {
 	}
 
 	arbitratedPWM := 0
+	curvePWM := make(map[string]int, len(tempsByCurve))
 	for curveName, temp := range tempsByCurve {
 		curve, ok := a.curves[curveName]
 		if !ok {
@@ -44,8 +46,10 @@ func (a *Arbiter) CalculatePWM(tempsByCurve map[string]int) (int, error) {
 		}
 		pwm := Interpolate(temp, curve.Steps)
 		slog.Debug("Calculated curve PWM", "curve", curveName, "temp", temp, "pwm", pwm)
+		curvePWM[curveName] = pwm
 		arbitratedPWM = max(arbitratedPWM, pwm)
 	}
+	a.curvePWM = curvePWM
 
 	slog.Debug("Arbitrated PWM before hysteresis", "pwm", arbitratedPWM)
 
@@ -54,6 +58,10 @@ func (a *Arbiter) CalculatePWM(tempsByCurve map[string]int) (int, error) {
 
 	return finalPWM, nil
 }
+
+// CurvePWMs returns the PWM each curve asked for in the last CalculatePWM,
+// before arbitration and hysteresis. Same goroutine rule as CalculatePWM.
+func (a *Arbiter) CurvePWMs() map[string]int { return a.curvePWM }
 
 // applyAsymmetricHysteresis applies fast spool-up / slow spool-down
 // friction to avoid acoustic yoyo effects.

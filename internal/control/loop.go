@@ -59,6 +59,9 @@ func (l *Loop) Tick(ctx context.Context) (int, error) {
 	return pwm, nil
 }
 
+// CurvePWMs returns what each curve asked for in the last Tick.
+func (l *Loop) CurvePWMs() map[string]int { return l.arb.CurvePWMs() }
+
 // Apply swaps the curves, hysteresis and dry-run flag between ticks, keeping
 // the arbiter's last PWM. It must be called from the goroutine that calls Tick.
 func (l *Loop) Apply(curves config.CurvesConfig, hysteresisPercent int, dryRun bool) {

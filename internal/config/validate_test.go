@@ -209,3 +209,13 @@ func TestValidate_TimingsMustBeConsistent(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_MetricsListen(t *testing.T) {
+	for listen, ok := range map[string]bool{"": true, "127.0.0.1:9877": true, ":9877": true, "9877": false, "localhost": false} {
+		cfg := validConfig()
+		cfg.Metrics.Listen = listen
+		if err := cfg.Validate(); (err == nil) != ok {
+			t.Errorf("listen %q: err = %v, want ok=%v", listen, err, ok)
+		}
+	}
+}

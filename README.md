@@ -32,7 +32,7 @@ BMC.
 ## Features
 
 - **Local IPMI only.** Talks to `/dev/ipmi0` directly. No `ipmitool`, no
-  vendor utility, no network access.
+  vendor utility, no network access unless you enable the metrics endpoint.
 - **Several temperature sources.** CPU and board sensors through hwmon,
   disks through the kernel's `drivetemp` module, chassis exhaust through an
   IPMI sensor.
@@ -156,6 +156,26 @@ curves:
       55: 30
       70: 60
 ```
+
+### Metrics
+
+Set `metrics.listen` (for example `127.0.0.1:9877`) to serve Prometheus metrics
+on `/metrics`; it is off by default and needs a restart to change. The unit
+allows loopback traffic only. Hardware temperatures that `node_exporter` already
+exposes are not duplicated.
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `niflheimd_sensor_temperature_celsius` | `sensor`, `curve` | Moving average that drives the curves |
+| `niflheimd_sensor_last_reading_timestamp_seconds` | `sensor` | Unix time of the last reading |
+| `niflheimd_sensor_poll_errors_total` | `sensor` | Failed polls |
+| `niflheimd_curve_pwm_percent` | `curve` | Speed each curve asks for, before arbitration |
+| `niflheimd_curve_hard_limit_celsius` | `curve` | Emergency threshold |
+| `niflheimd_fan_pwm_percent` | | Arbitrated speed (computed only, in dry-run) |
+| `niflheimd_dry_run` | | 1 when fans are not driven |
+| `niflheimd_config_reloads_total` | `result` | SIGHUP reloads, `ok` or `error` |
+| `niflheimd_build_info` | `version` | Always 1 |
+| `niflheimd_start_time_seconds` | | Process start; a jump means a restart |
 
 ## Building
 

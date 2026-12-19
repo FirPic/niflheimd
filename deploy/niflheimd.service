@@ -43,8 +43,10 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
-RestrictAddressFamilies=AF_UNIX
+# AF_INET/AF_INET6 are for the optional metrics endpoint (metrics.listen), loopback only.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 IPAddressDeny=any
+IPAddressAllow=localhost
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 UMask=0077

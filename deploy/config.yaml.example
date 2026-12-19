@@ -67,3 +67,8 @@ curves:
       30: 20
       40: 30
       50: 60
+
+# Prometheus endpoint, off by default. The unit only allows loopback traffic:
+# to listen on another address, add it to IPAddressAllow in the unit.
+# metrics:
+#   listen: "127.0.0.1:9877"   # GET /metrics

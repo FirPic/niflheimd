@@ -21,6 +21,7 @@ import (
 	"github.com/FirPic/niflheimd/internal/ipmibus"
 	"github.com/FirPic/niflheimd/internal/ipmibus/openipmi"
 	"github.com/FirPic/niflheimd/internal/logger"
+	"github.com/FirPic/niflheimd/internal/metrics"
 )
 
 var version = "dev"
@@ -109,6 +110,10 @@ func serve(configPath string) error {
 }
 
 func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error {
+	reg, err := startMetrics(ctx, cfg.Metrics.Listen)
+	if err != nil {
+		return err
+	}
 	dev, err := openipmi.Open(ipmiDevice)
 	if err != nil {
 		return err
@@ -130,6 +135,7 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	}
 	bus.SetMinInterval(time.Duration(cfg.IPMI.MinCommandIntervalMS) * time.Millisecond)
 
+	deps.Metrics = reg
 	reloads := make(chan daemon.Reload, 1)
 	deps.Reloads = reloads
 	hup := make(chan os.Signal, 1)
@@ -137,11 +143,29 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	defer signal.Stop(hup)
 	go func() {
 		defer failsafe.Guard(fan)
-		watchReloads(ctx, hup, configPath, cfg, bus, reloads)
+		watchReloads(ctx, hup, configPath, cfg, bus, reloads, reg)
 	}()
 
 	slog.Info("niflheimd starting", "version", version, "dry_run", cfg.System.DryRun)
 	return daemon.Run(ctx, deps)
+}
+
+// startMetrics binds listen and serves /metrics until ctx is done. An empty
+// listen disables the endpoint and returns a nil registry, which records nothing.
+func startMetrics(ctx context.Context, listen string) (*metrics.Registry, error) {
+	if listen == "" {
+		return nil, nil
+	}
+	ln, err := metrics.Listen(listen)
+	if err != nil {
+		return nil, err
+	}
+	reg := metrics.New()
+	reg.Gauge("niflheimd_build_info", "Always 1; the version is a label.", 1, "version", version)
+	reg.Gauge("niflheimd_start_time_seconds", "Unix time the process started.", float64(time.Now().Unix()))
+	go reg.Serve(ctx, ln)
+	slog.Info("metrics endpoint listening", "addr", ln.Addr().String())
+	return reg, nil
 }
 
 func warnDeprecated(cfg *config.Config) {

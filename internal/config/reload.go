@@ -17,6 +17,7 @@ func RestartKeys(old, new *Config) []string {
 		{"failsafe", old.Failsafe != new.Failsafe},
 		{"system.tick_interval_seconds", old.System.TickIntervalSeconds != new.System.TickIntervalSeconds},
 		{"system.log_file", old.System.LogFile != new.System.LogFile},
+		{"metrics.listen", old.Metrics != new.Metrics},
 		{"ipmi.vendor", old.IPMI.Vendor != new.IPMI.Vendor},
 	}
 

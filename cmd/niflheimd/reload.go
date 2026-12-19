@@ -10,6 +10,7 @@ import (
 	"github.com/FirPic/niflheimd/internal/config"
 	"github.com/FirPic/niflheimd/internal/daemon"
 	"github.com/FirPic/niflheimd/internal/logger"
+	"github.com/FirPic/niflheimd/internal/metrics"
 )
 
 type intervalSetter interface {
@@ -45,23 +46,26 @@ func toReload(cfg *config.Config) daemon.Reload {
 // watchReloads applies a new configuration on every signal on hup. An invalid
 // file changes nothing. out has capacity 1 and the latest reload replaces a
 // pending one.
-func watchReloads(ctx context.Context, hup <-chan os.Signal, path string, running *config.Config, bus intervalSetter, out chan daemon.Reload) {
+func watchReloads(ctx context.Context, hup <-chan os.Signal, path string, running *config.Config, bus intervalSetter, out chan daemon.Reload, reg *metrics.Registry) {
 	for {
 		select {
 		case <-hup:
-			running = reloadOnce(path, running, bus, out)
+			running = reloadOnce(path, running, bus, out, reg)
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-func reloadOnce(path string, running *config.Config, bus intervalSetter, out chan daemon.Reload) *config.Config {
+func reloadOnce(path string, running *config.Config, bus intervalSetter, out chan daemon.Reload, reg *metrics.Registry) *config.Config {
+	const name, help = "niflheimd_config_reloads_total", "Configuration reloads on SIGHUP."
 	next, restart, err := loadReload(path, running)
 	if err != nil {
+		reg.Inc(name, help, "result", "error")
 		slog.Error("configuration reload rejected, keeping the current settings", "error", err)
 		return running
 	}
+	reg.Inc(name, help, "result", "ok")
 	if len(restart) > 0 {
 		slog.Warn("these settings changed but need a restart to apply", "keys", restart)
 	}
