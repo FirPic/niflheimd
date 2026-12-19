@@ -78,8 +78,9 @@ Linux only.
 
 ### Disks
 
-Disk temperatures come from the kernel's `drivetemp` module (`modprobe
-drivetemp`). Each disk is detected automatically, or you can declare its type
+ATA disk temperatures come from the kernel's `drivetemp` module (`modprobe
+drivetemp`); SAS disk temperatures are read from the disk itself with the SCSI
+LOG SENSE temperature page (the service runs in the `disk` group for this). Each disk is detected automatically, or you can declare its type
 under `sensors.local_disks.devices`. To avoid waking sleeping disks, the daemon
 reads a disk's temperature only while the disk is in use (judged from the
 kernel's I/O counters, which never touch the disk) and keeps the last value
