@@ -101,7 +101,9 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	}
 	defer dev.Close()
 
-	bus := ipmibus.New(dev, time.Duration(cfg.IPMI.MinCommandIntervalMS)*time.Millisecond)
+	// No pacing while starting: the SDR scan reads many records and the BMC is not
+	// driving the fans yet. The configured interval applies once the sensors are built.
+	bus := ipmibus.New(dev, 0)
 	defer bus.Close()
 
 	fan, err := fanctl.Detect(ctx, bus, cfg.IPMI.Vendor)
@@ -112,6 +114,7 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	if err != nil {
 		return err
 	}
+	bus.SetMinInterval(time.Duration(cfg.IPMI.MinCommandIntervalMS) * time.Millisecond)
 
 	reloads := make(chan daemon.Reload, 1)
 	deps.Reloads = reloads
