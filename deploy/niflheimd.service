@@ -32,6 +32,8 @@ PrivateTmp=yes
 DevicePolicy=closed
 # By device class: a path would be skipped if the node appeared after the start.
 DeviceAllow=char-ipmidev rw
+# SAS disk temperatures are read with SCSI LOG SENSE on the block device.
+DeviceAllow=block-sd r
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
