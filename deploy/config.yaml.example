@@ -9,6 +9,10 @@ startup:
 
 failsafe:
   watchdog_timeout_seconds: 15
+  # Arms the BMC's own watchdog while the fans are in manual mode: if the OS
+  # freezes, the BMC powers the host down. At least 3 x tick_interval_seconds,
+  # at most 6553; 0 = off. Untested on real hardware. Needs a restart.
+  # bmc_watchdog_seconds: 60
 
 ipmi:
   min_command_interval_ms: 250

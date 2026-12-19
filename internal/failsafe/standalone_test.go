@@ -27,15 +27,54 @@ func deviceID(manufacturer uint32) ipmibus.Response {
 	}}
 }
 
+// lastFanRequest skips the watchdog Get that follows the restore.
+func lastFanRequest(reqs []ipmibus.Request) ipmibus.Request {
+	for i := len(reqs) - 1; i >= 0; i-- {
+		if reqs[i].NetFn == 0x30 {
+			return reqs[i]
+		}
+	}
+	return ipmibus.Request{}
+}
+
 func TestRestoreAuto_Dell(t *testing.T) {
 	fc := &fakeCommander{resp: deviceID(674)}
 	if err := RestoreAuto(fc, ""); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	last := fc.reqs[len(fc.reqs)-1]
+	last := lastFanRequest(fc.reqs)
 	if last.NetFn != 0x30 || last.Cmd != 0x30 || string(last.Data) != string([]byte{0x01, 0x01}) {
 		t.Errorf("last request = %+v, want the Dell auto-mode command", last)
 	}
+}
+
+// A daemon killed with the BMC watchdog armed must not leave it to power the
+// host down once the service is stopped.
+func TestRestoreAuto_StopsAnArmedBMCWatchdog(t *testing.T) {
+	fc := &watchdogCommander{}
+	if err := RestoreAuto(fc, "dell"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var cmds []byte
+	for _, r := range fc.reqs {
+		if r.NetFn == 0x06 {
+			cmds = append(cmds, r.Cmd)
+		}
+	}
+	if string(cmds) != string([]byte{0x25, 0x24}) {
+		t.Errorf("app commands = % x, want Get (0x25) then Set (0x24) to stop the timer", cmds)
+	}
+}
+
+// watchdogCommander answers Get Watchdog Timer with a running OEM timer.
+type watchdogCommander struct{ fakeCommander }
+
+func (w *watchdogCommander) Do(ctx context.Context, p ipmibus.Priority, req ipmibus.Request) (ipmibus.Response, error) {
+	resp, err := w.fakeCommander.Do(ctx, p, req)
+	if req.NetFn == 0x06 && req.Cmd == 0x25 {
+		return ipmibus.Response{Data: []byte{0x45, 0, 0, 0, 0, 0, 0, 0}}, nil
+	}
+	return resp, err
 }
 
 func TestRestoreAuto_UnsupportedVendor(t *testing.T) {
@@ -56,7 +95,7 @@ func TestRestoreAuto_UnknownOverrideFallsBackToDetection(t *testing.T) {
 	if err := RestoreAuto(fc, "dle"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	last := fc.reqs[len(fc.reqs)-1]
+	last := lastFanRequest(fc.reqs)
 	if last.NetFn != 0x30 || string(last.Data) != string([]byte{0x01, 0x01}) {
 		t.Errorf("last request = %+v, want the Dell auto-mode command", last)
 	}

@@ -44,6 +44,26 @@ func TestValidate_ValidConfigPasses(t *testing.T) {
 	}
 }
 
+func TestValidate_BMCWatchdogSeconds(t *testing.T) {
+	for _, tc := range []struct {
+		seconds int
+		ok      bool
+	}{
+		{0, true}, // off
+		{15, true},
+		{6553, true},
+		{-1, false},
+		{14, false}, // under 3 ticks of 5 s
+		{6554, false},
+	} {
+		cfg := validConfig()
+		cfg.Failsafe.BMCWatchdogSeconds = tc.seconds
+		if err := cfg.Validate(); (err == nil) != tc.ok {
+			t.Errorf("bmc_watchdog_seconds = %d: err = %v, want ok = %v", tc.seconds, err, tc.ok)
+		}
+	}
+}
+
 func TestValidate_HwmonSensorMustReferenceExistingCurve(t *testing.T) {
 	cfg := validConfig()
 	cfg.Sensors.Hwmon[0].Curve = "does_not_exist"

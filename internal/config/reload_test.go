@@ -25,6 +25,14 @@ func TestRestartKeys_Sensors(t *testing.T) {
 	}
 }
 
+func TestRestartKeys_BMCWatchdog(t *testing.T) {
+	a, b := pair()
+	b.Failsafe.BMCWatchdogSeconds = 60
+	if got := RestartKeys(a, b); !slices.Equal(got, []string{"failsafe"}) {
+		t.Errorf("RestartKeys = %v, want [failsafe]", got)
+	}
+}
+
 func TestRestartKeys_Several(t *testing.T) {
 	a, b := pair()
 	b.System.TickIntervalSeconds = 10

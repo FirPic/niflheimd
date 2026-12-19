@@ -62,17 +62,21 @@ func TestRunDaemonCmd_RejectsLeftoverArguments(t *testing.T) {
 
 func TestCheckWatchdog(t *testing.T) {
 	cases := []struct {
-		tick    int
-		usec    string
-		wantErr bool
+		tick, bmc int
+		usec      string
+		wantErr   bool
 	}{
-		{5, "", false},
-		{5, "30000000", false},
-		{15, "30000000", false},
-		{16, "30000000", true},
+		{5, 0, "", false},
+		{5, 0, "30000000", false},
+		{15, 0, "30000000", false},
+		{16, 0, "30000000", true},
+		{5, 0, "soon", true},
+		{5, 60, "30000000", false}, // systemd recovers a hung daemon first
+		{5, 59, "30000000", true},  // the BMC would power the host down before it can
+		{5, 15, "", false},         // not under systemd's watchdog: nothing to compare
 	}
 	for _, c := range cases {
-		err := checkWatchdog(c.tick, c.usec)
+		err := checkWatchdog(c.tick, c.bmc, c.usec)
 		if (err != nil) != c.wantErr {
 			t.Errorf("checkWatchdog(%d, %q) = %v, wantErr %v", c.tick, c.usec, err, c.wantErr)
 		}
