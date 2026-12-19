@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- SAS disk temperatures through SCSI LOG SENSE, including SAS disks whose
+  transport sysfs hides (some HBAs).
 - `niflheimd` daemon: hwmon sensors (the hottest of all chips sharing a name,
   so every CPU socket counts), curve arbitration with hysteresis, and
   fan control over local IPMI, with a stabilization phase before manual mode.

@@ -30,7 +30,7 @@ sensors:
       poll_seconds: 5
       curve: "exhaust"
 
-  # Disk temperatures come from the kernel's drivetemp module (modprobe drivetemp).
+  # ATA disk temperatures come from the kernel drivetemp module (modprobe drivetemp); SAS disks answer SCSI LOG SENSE.
   # Without a "devices" list every detected disk is used. Disks behind a RAID
   # controller (for example a PERC virtual disk) cannot be read and are skipped.
   local_disks:

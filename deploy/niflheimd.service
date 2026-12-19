@@ -18,6 +18,8 @@ ExecStopPost=/usr/local/bin/niflheimd restore
 WatchdogSec=30
 User=niflheim
 Group=niflheim
+# The disks are root:disk: SAS temperatures are read with SCSI LOG SENSE.
+SupplementaryGroups=disk
 Restart=always
 RestartSec=5
 

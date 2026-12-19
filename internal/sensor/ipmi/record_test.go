@@ -1,6 +1,7 @@
 package ipmi
 
 import (
+	"encoding/hex"
 	"math"
 	"testing"
 
@@ -66,5 +67,14 @@ func TestParseFull_Rejects(t *testing.T) {
 		if _, err := parseFull(fn(good())); err == nil {
 			t.Errorf("%s: expected an error, got nil", name)
 		}
+	}
+}
+
+// Real "Exhaust Temp" record captured from a Dell iDRAC.
+func TestParseFull_RealDellRecord(t *testing.T) {
+	rec, _ := hex.DecodeString("190051013720000107017d540101000000001b0000010000010280c230000797c58bff00ffcbc60083880101000000cc457868617573742054656d70")
+	f, err := parseFull(rec)
+	if err != nil || f.name != "Exhaust Temp" || f.number != 1 {
+		t.Errorf("parseFull = %+v, %v; want Exhaust Temp, number 1", f, err)
 	}
 }

@@ -143,8 +143,18 @@ func TestPoll_CounterWentBackwards(t *testing.T) {
 	r.setCounters(t, 10, 100, 100, 100)
 
 	r.now = r.now.Add(time.Second)
-	if _, err := r.sensor.Poll(context.Background()); err == nil {
-		t.Error("expected an error when a counter goes backwards, got nil")
+	if _, err := r.sensor.Poll(context.Background()); err != nil {
+		t.Fatalf("Poll after a counter reset: %v", err)
+	}
+	if a := r.sensor.Activity(); a.Active {
+		t.Errorf("Activity = %+v, want no activity after a counter reset", a)
+	}
+
+	// The baseline was reset: the next poll compares against the new values.
+	r.setCounters(t, 20, 100, 100, 100)
+	r.now = r.now.Add(time.Second)
+	if _, err := r.sensor.Poll(context.Background()); err != nil {
+		t.Errorf("Poll after the baseline reset: %v", err)
 	}
 }
 
@@ -204,5 +214,28 @@ func TestPoll_FollowsARenumberedChip(t *testing.T) {
 
 	if got := r.poll(t, time.Second); got != 41 {
 		t.Errorf("Poll = %d, want 41 from the renumbered chip", got)
+	}
+}
+
+func TestSensor_SASReadsThroughSCSI(t *testing.T) {
+	sys := t.TempDir()
+	writeDisk(t, sys, "sda", "SEAGATE ", "ST1000NX0453", "host0/target0:0:0/0:0:0:0")
+	if err := os.WriteFile(filepath.Join(sys, "block", "sda", "stat"), []byte("0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var asked string
+	s, err := New(Config{SysRoot: sys, DevRoot: "/r", Name: "sda", Kind: SAS, Now: time.Now,
+		ReadSCSI: func(path string) (int, error) { asked = path; return 28, nil }})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if got, err := s.Poll(context.Background()); err != nil || got != 28 || asked != "/r/dev/sda" {
+		t.Errorf("Poll = %d, %v (read %q); want 28 from /r/dev/sda", got, err, asked)
+	}
+
+	_, err = New(Config{SysRoot: sys, Name: "sda", Kind: SAS,
+		ReadSCSI: func(string) (int, error) { return 0, fmt.Errorf("boom") }})
+	if err == nil {
+		t.Error("New with an unreadable SAS disk: expected an error")
 	}
 }
