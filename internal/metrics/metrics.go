@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -156,8 +157,11 @@ func (r *Registry) handler(token string) http.Handler {
 }
 
 // Serve answers /metrics on ln until ctx is done. A non-empty token makes
-// every request authenticate with it.
-func (r *Registry) Serve(ctx context.Context, ln net.Listener, token string) {
+// every request authenticate with it; a non-nil tlsCfg serves HTTPS.
+func (r *Registry) Serve(ctx context.Context, ln net.Listener, token string, tlsCfg *tls.Config) {
+	if tlsCfg != nil {
+		ln = tls.NewListener(ln, tlsCfg)
+	}
 	srv := &http.Server{
 		Handler:           r.handler(token),
 		ReadHeaderTimeout: 5 * time.Second,

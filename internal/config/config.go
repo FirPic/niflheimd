@@ -34,9 +34,36 @@ type Config struct {
 // MetricsConfig enables the Prometheus endpoint; an empty Listen disables it.
 type MetricsConfig struct {
 	Listen string `yaml:"listen"` // host:port, for example 127.0.0.1:9877
-	// TokenFile holds the bearer token scrapers must send. Required unless
-	// Listen is a loopback address.
+	// TokenFile holds the bearer token scrapers must send.
 	TokenFile string `yaml:"token_file"`
+	// TLSCertFile and TLSKeyFile turn on HTTPS; TLSClientCAFile also requires
+	// scrapers to present a certificate signed by that CA (mutual TLS).
+	TLSCertFile     string `yaml:"tls_cert_file"`
+	TLSKeyFile      string `yaml:"tls_key_file"`
+	TLSClientCAFile string `yaml:"tls_client_ca_file"`
+}
+
+func (m MetricsConfig) validate() error {
+	if m.Listen == "" {
+		if m != (MetricsConfig{}) {
+			return fmt.Errorf("metrics: settings are present but metrics.listen is empty")
+		}
+		return nil
+	}
+	if _, port, err := net.SplitHostPort(m.Listen); err != nil || port == "" {
+		return fmt.Errorf("metrics.listen %q must be host:port", m.Listen)
+	}
+	if (m.TLSCertFile == "") != (m.TLSKeyFile == "") {
+		return fmt.Errorf("metrics.tls_cert_file and metrics.tls_key_file go together")
+	}
+	if m.TLSClientCAFile != "" && m.TLSCertFile == "" {
+		return fmt.Errorf("metrics.tls_client_ca_file needs metrics.tls_cert_file")
+	}
+	// Beyond loopback a scraper must prove who it is: by token or by certificate.
+	if !isLoopback(m.Listen) && m.TokenFile == "" && m.TLSClientCAFile == "" {
+		return fmt.Errorf("metrics.listen %q is not a loopback address: metrics.token_file or metrics.tls_client_ca_file is required", m.Listen)
+	}
+	return nil
 }
 
 func isLoopback(hostport string) bool {
@@ -178,16 +205,8 @@ func (c *Config) Validate() error {
 	if _, ok := logger.ParseLevel(c.System.LogLevel); !ok {
 		return fmt.Errorf("system.log_level %q is unknown (debug, info, warn or error)", c.System.LogLevel)
 	}
-	if c.Metrics.Listen != "" {
-		if _, port, err := net.SplitHostPort(c.Metrics.Listen); err != nil || port == "" {
-			return fmt.Errorf("metrics.listen %q must be host:port", c.Metrics.Listen)
-		}
-		if !isLoopback(c.Metrics.Listen) && c.Metrics.TokenFile == "" {
-			return fmt.Errorf("metrics.listen %q is not a loopback address: metrics.token_file is required", c.Metrics.Listen)
-		}
-	}
-	if c.Metrics.Listen == "" && c.Metrics.TokenFile != "" {
-		return fmt.Errorf("metrics.token_file is set but metrics.listen is empty")
+	if err := c.Metrics.validate(); err != nil {
+		return err
 	}
 	if err := validateCurves(c.Curves); err != nil {
 		return err

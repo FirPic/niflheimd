@@ -56,7 +56,7 @@ func TestServeAnswersMetricsAndStopsWithContext(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { r.Serve(ctx, ln, ""); close(done) }()
+	go func() { r.Serve(ctx, ln, "", nil); close(done) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/metrics")
 	if err != nil {

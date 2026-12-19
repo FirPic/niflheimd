@@ -69,8 +69,12 @@ curves:
       50: 60
 
 # Prometheus endpoint, off by default (GET /metrics). Any address but loopback
-# needs a bearer token, and the unit must allow that network: add it to
-# IPAddressAllow in the unit. The token travels in clear text: use a private VLAN.
+# needs a bearer token or client certificates, and the unit must allow that
+# network: add it to IPAddressAllow in the unit. Without TLS the token travels
+# in clear text: use a private VLAN.
 # metrics:
 #   listen: "127.0.0.1:9877"
 #   token_file: "/etc/niflheimd/metrics.token"   # chmod 640, root:niflheim, 16+ characters
+#   tls_cert_file: "/etc/niflheimd/metrics.crt"   # HTTPS; the key must be chmod 640
+#   tls_key_file: "/etc/niflheimd/metrics.key"
+#   tls_client_ca_file: "/etc/niflheimd/clients-ca.crt"   # optional: require client certificates (mTLS)
