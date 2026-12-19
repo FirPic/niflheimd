@@ -50,6 +50,12 @@ func dispatch(args []string) int {
 		return runInstall(rest, false, os.Stdout)
 	case "uninstall":
 		return runInstall(rest, true, os.Stdout)
+	case "update":
+		return runUpdate(os.Stdout)
+	case "upgrade":
+		return runUpgrade(os.Stdout)
+	case "rollback":
+		return runRollback(os.Stdout)
 	default:
 		return runDaemonCmd(rest)
 	}
@@ -88,10 +94,7 @@ func serve(configPath string) error {
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
-	if _, err := logger.InitLogger(cfg.System.LogLevel, cfg.System.LogFile); err != nil {
-		return fmt.Errorf("init logger: %w", err)
-	}
-	warnDeprecated(cfg)
+	logger.InitLogger(cfg.System.LogLevel)
 
 	if err := checkWatchdog(cfg.System.TickIntervalSeconds, os.Getenv("WATCHDOG_USEC")); err != nil {
 		return err
@@ -109,6 +112,10 @@ func serve(configPath string) error {
 }
 
 func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error {
+	reg, err := startMetrics(ctx, cfg.Metrics)
+	if err != nil {
+		return err
+	}
 	dev, err := openipmi.Open(ipmiDevice)
 	if err != nil {
 		return err
@@ -130,6 +137,7 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	}
 	bus.SetMinInterval(time.Duration(cfg.IPMI.MinCommandIntervalMS) * time.Millisecond)
 
+	deps.Metrics = reg
 	reloads := make(chan daemon.Reload, 1)
 	deps.Reloads = reloads
 	hup := make(chan os.Signal, 1)
@@ -137,17 +145,11 @@ func runDaemon(ctx context.Context, cfg *config.Config, configPath string) error
 	defer signal.Stop(hup)
 	go func() {
 		defer failsafe.Guard(fan)
-		watchReloads(ctx, hup, configPath, cfg, bus, reloads)
+		watchReloads(ctx, hup, configPath, cfg, bus, reloads, reg)
 	}()
 
 	slog.Info("niflheimd starting", "version", version, "dry_run", cfg.System.DryRun)
 	return daemon.Run(ctx, deps)
-}
-
-func warnDeprecated(cfg *config.Config) {
-	if keys := cfg.Deprecated(); len(keys) > 0 {
-		slog.Warn("these settings do nothing and can be removed", "keys", keys)
-	}
 }
 
 // checkWatchdog compares the tick, which is when systemd is petted, with the

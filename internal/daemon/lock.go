@@ -36,15 +36,10 @@ func AcquireLock(lockPath string) (*os.File, error) {
 	return file, nil
 }
 
-// ReleaseLock explicitly removes the lock and closes the file descriptor.
-// This should be called during graceful shutdown.
+// ReleaseLock closes the file, which releases the lock.
 func ReleaseLock(file *os.File) error {
 	if file == nil {
 		return nil
 	}
-
-	// Attempt to unlock before closing.
-	syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-
 	return file.Close()
 }

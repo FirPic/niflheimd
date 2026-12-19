@@ -2,7 +2,7 @@ package main
 
 import "slices"
 
-var subcommands = []string{"run", "restore", "install", "uninstall", "version"}
+var subcommands = []string{"run", "restore", "install", "uninstall", "update", "upgrade", "rollback", "version"}
 
 // splitCommand picks the subcommand from args (program name excluded). Without
 // a known first word it returns "run" and all of args.

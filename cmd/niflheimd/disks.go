@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -56,6 +57,9 @@ func autoDiskSpecs(cfg config.LocalDisksSensorConfig, sysRoot, devRoot string) (
 	return specs, nil
 }
 
+// errRAID explains why a disk behind a RAID controller is refused.
+var errRAID = errors.New("behind a RAID controller, the physical disk is not visible: its temperature cannot be read (HBA mode, or remove it)")
+
 func autoDiskSpec(cfg config.LocalDisksSensorConfig, sysRoot, devRoot, name string) (daemon.SensorSpec, error) {
 	kind, err := disk.Detect(sysRoot, name)
 	if err != nil {
@@ -63,7 +67,7 @@ func autoDiskSpec(cfg config.LocalDisksSensorConfig, sysRoot, devRoot, name stri
 	}
 	switch kind {
 	case disk.RAID:
-		return daemon.SensorSpec{}, fmt.Errorf("behind a RAID controller, the physical disk is not visible")
+		return daemon.SensorSpec{}, errRAID
 	case disk.Unknown:
 		// Some HBAs hide the SAS transport in sysfs: ask the disk itself.
 		if spec, err := newDiskSpec(cfg, sysRoot, devRoot, name, disk.SAS); err == nil {
@@ -75,29 +79,32 @@ func autoDiskSpec(cfg config.LocalDisksSensorConfig, sysRoot, devRoot, name stri
 }
 
 func explicitDiskSpec(cfg config.LocalDisksSensorConfig, dev config.DiskDeviceConfig, sysRoot, devRoot string) (daemon.SensorSpec, error) {
-	name, err := disk.KernelName(devRoot, dev.Path)
+	spec, err := explicitSpec(cfg, dev, sysRoot, devRoot)
 	if err != nil {
 		return daemon.SensorSpec{}, fmt.Errorf("sensors.local_disks device %q: %w", dev.Path, err)
+	}
+	return spec, nil
+}
+
+func explicitSpec(cfg config.LocalDisksSensorConfig, dev config.DiskDeviceConfig, sysRoot, devRoot string) (daemon.SensorSpec, error) {
+	name, err := disk.KernelName(devRoot, dev.Path)
+	if err != nil {
+		return daemon.SensorSpec{}, err
 	}
 
 	kind := disk.Kind(dev.Type)
 	if dev.Type == "" || dev.Type == "auto" {
 		if kind, err = disk.Detect(sysRoot, name); err != nil {
-			return daemon.SensorSpec{}, fmt.Errorf("sensors.local_disks device %q: %w", dev.Path, err)
+			return daemon.SensorSpec{}, err
 		}
 	}
 	switch kind {
 	case disk.RAID:
-		return daemon.SensorSpec{}, fmt.Errorf("sensors.local_disks device %q is behind a RAID controller: its temperature cannot be read; remove it", dev.Path)
+		return daemon.SensorSpec{}, errRAID
 	case disk.Unknown:
-		return daemon.SensorSpec{}, fmt.Errorf("sensors.local_disks device %q: kind not recognised; set its type to ata or sas", dev.Path)
+		return daemon.SensorSpec{}, errors.New("kind not recognised; set its type to ata or sas")
 	}
-
-	spec, err := newDiskSpec(cfg, sysRoot, devRoot, name, kind)
-	if err != nil {
-		return daemon.SensorSpec{}, fmt.Errorf("sensors.local_disks device %q: %w", dev.Path, err)
-	}
-	return spec, nil
+	return newDiskSpec(cfg, sysRoot, devRoot, name, kind)
 }
 
 func newDiskSpec(cfg config.LocalDisksSensorConfig, sysRoot, devRoot, name string, kind disk.Kind) (daemon.SensorSpec, error) {
@@ -113,9 +120,5 @@ func newDiskSpec(cfg config.LocalDisksSensorConfig, sysRoot, devRoot, name strin
 	if err != nil {
 		return daemon.SensorSpec{}, err
 	}
-	return daemon.SensorSpec{
-		Sensor:   s,
-		Interval: time.Duration(cfg.PollSeconds) * time.Second,
-		Window:   1,
-	}, nil
+	return newSpec(s, cfg.PollSeconds, 1), nil
 }

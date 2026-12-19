@@ -64,3 +64,11 @@ func TestWithReloadable_KeepsRestartOnlyKeys(t *testing.T) {
 		t.Error("WithReloadable must not modify the running config")
 	}
 }
+
+func TestRestartKeys_MetricsListen(t *testing.T) {
+	a, b := pair()
+	b.Metrics.Listen = "127.0.0.1:9877"
+	if got := RestartKeys(a, b); !slices.Equal(got, []string{"metrics.listen"}) {
+		t.Errorf("RestartKeys = %v, want [metrics.listen]", got)
+	}
+}

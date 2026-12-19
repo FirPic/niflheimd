@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -14,7 +13,6 @@ system:
   tick_interval_seconds: 5
   hysteresis_pwm_percent: 4
   log_level: "info"
-  log_file: ""
   dry_run: true
 
 startup:
@@ -22,7 +20,6 @@ startup:
 
 failsafe:
   watchdog_timeout_seconds: 15
-  ipmi_watchdog_timeout_seconds: 30
 
 ipmi:
   min_command_interval_ms: 250
@@ -57,8 +54,6 @@ curves:
     steps:
       35: 20
 
-control_socket:
-  path: "/run/niflheimd/control.sock"
 `
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
@@ -73,9 +68,6 @@ control_socket:
 
 	if !cfg.System.DryRun {
 		t.Error("expected DryRun to be true")
-	}
-	if cfg.Failsafe.IPMIWatchdogTimeoutSeconds != 30 {
-		t.Errorf("expected IPMIWatchdogTimeoutSeconds 30, got %d", cfg.Failsafe.IPMIWatchdogTimeoutSeconds)
 	}
 	if cfg.IPMI.MinCommandIntervalMS != 250 {
 		t.Errorf("expected MinCommandIntervalMS 250, got %d", cfg.IPMI.MinCommandIntervalMS)
@@ -95,9 +87,6 @@ control_socket:
 	}
 	if cpuCurve.HardLimitCelsius != 80 {
 		t.Errorf("expected cpu hard limit 80, got %d", cpuCurve.HardLimitCelsius)
-	}
-	if cfg.ControlSocket.Path != "/run/niflheimd/control.sock" {
-		t.Errorf("expected control socket path, got %q", cfg.ControlSocket.Path)
 	}
 }
 
@@ -197,23 +186,6 @@ func TestLoad_EmptyFile(t *testing.T) {
 	}
 	if _, err := Load(path); err != nil {
 		t.Errorf("Load: %v, want nil (Validate reports what is missing)", err)
-	}
-}
-
-func TestDeprecatedKeys(t *testing.T) {
-	cfg := validConfig()
-	cfg.Failsafe.IPMIWatchdogTimeoutSeconds, cfg.ControlSocket.Path = 0, ""
-	if err := cfg.Validate(); err != nil {
-		t.Errorf("Validate: %v, want the unused keys to be optional", err)
-	}
-	if got := cfg.Deprecated(); len(got) != 0 {
-		t.Errorf("Deprecated = %v, want none", got)
-	}
-
-	cfg.Failsafe.IPMIWatchdogTimeoutSeconds, cfg.ControlSocket.Path = 30, "/run/x.sock"
-	want := []string{"failsafe.ipmi_watchdog_timeout_seconds", "control_socket"}
-	if got := cfg.Deprecated(); !slices.Equal(got, want) {
-		t.Errorf("Deprecated = %v, want %v", got, want)
 	}
 }
 

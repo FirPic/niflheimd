@@ -224,3 +224,59 @@ func TestChownConfig_GivesRootOwnership(t *testing.T) {
 		t.Errorf("calls = %v", sys.calls)
 	}
 }
+
+// addDisk fakes a disk in the sysfs of root; end_device in the path makes it SAS.
+func addDisk(t *testing.T, root, name, vendor string, sas bool) {
+	t.Helper()
+	bus := "host0/target0:0:0/0:0:0:0"
+	if sas {
+		bus = "host0/port-0:0/end_device-0:0/target0:0:0/0:0:0:0"
+	}
+	dev := filepath.Join(root, "sys/devices", bus)
+	if err := os.MkdirAll(dev, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dev, "vendor"), []byte(vendor+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	blk := filepath.Join(root, "sys/block", name)
+	if err := os.MkdirAll(blk, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dev, filepath.Join(blk, "device")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInstall_DiskAccessOnlyForSASDisks(t *testing.T) {
+	dropIn := "etc/systemd/system/niflheimd.service.d/sas-disks.conf"
+
+	root := t.TempDir()
+	addDisk(t, root, "sda", "ATA", false)
+	o, _ := options(t, root, &fakeSys{})
+	if err := Install(o); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, dropIn)); !os.IsNotExist(err) {
+		t.Errorf("ATA disks only: drop-in stat err = %v, want it absent", err)
+	}
+
+	addDisk(t, root, "sdb", "SEAGATE", true)
+	if err := Install(o); err != nil {
+		t.Fatalf("Install with a SAS disk: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, dropIn))
+	if err != nil || !bytes.Equal(got, deploy.SASDisksDropIn) {
+		t.Fatalf("SAS disk: drop-in = %q, %v; want the embedded drop-in", got, err)
+	}
+
+	if err := os.RemoveAll(filepath.Join(root, "sys/block/sdb")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(o); err != nil {
+		t.Fatalf("Install after removing the SAS disk: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, dropIn)); !os.IsNotExist(err) {
+		t.Errorf("no SAS disk left: drop-in stat err = %v, want it removed", err)
+	}
+}

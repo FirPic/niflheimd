@@ -14,6 +14,7 @@ import (
 	"github.com/FirPic/niflheimd/internal/engine"
 	"github.com/FirPic/niflheimd/internal/failsafe"
 	"github.com/FirPic/niflheimd/internal/fanctl"
+	"github.com/FirPic/niflheimd/internal/metrics"
 	"github.com/FirPic/niflheimd/internal/sensor"
 )
 
@@ -45,6 +46,8 @@ type Deps struct {
 	Notify        func(state string) error
 	// Reloads delivers settings changed at runtime; nil means none.
 	Reloads <-chan Reload
+	// Metrics receives the daemon's gauges and counters; nil means none.
+	Metrics *metrics.Registry
 }
 
 // Reload carries the settings a SIGHUP can change in the control loop.
@@ -78,6 +81,7 @@ func Run(ctx context.Context, d Deps) error {
 	defer cancel()
 	s := &session{d: d, agg: aggregator.New(), emergencies: make(chan aggregator.EmergencyReason, 8)}
 	s.dryRun.Store(d.DryRun)
+	s.instrument()
 	s.start(runCtx)
 	// The control loop runs on this goroutine. A panic in the bus worker cannot
 	// be handled here, the bus is what restores: ExecStopPost covers it.
@@ -124,7 +128,7 @@ func (s *session) start(ctx context.Context) {
 	for _, spec := range s.d.Sensors {
 		go func() {
 			defer failsafe.Guard(s.restorer())
-			sensor.Run(ctx, spec.Sensor, spec.Interval, spec.Window, readings)
+			sensor.Run(ctx, countedSensor{spec.Sensor, s}, spec.Interval, spec.Window, readings)
 		}()
 	}
 }
@@ -182,12 +186,14 @@ func (s *session) control(ctx context.Context) error {
 		return err
 	}
 	for {
-		if _, err := loop.Tick(ctx); err != nil {
+		pwm, err := loop.Tick(ctx)
+		if err != nil {
 			if ctx.Err() != nil {
 				return errStopped
 			}
 			return err
 		}
+		s.recordTick(pwm, loop.CurvePWMs())
 		s.notify("WATCHDOG=1")
 		if err := s.waitTick(ctx, loop, ticker.C); err != nil {
 			return err
@@ -242,6 +248,7 @@ func (s *session) applyPendingReload(ctx context.Context, loop *control.Loop) er
 
 func (s *session) applyReload(ctx context.Context, loop *control.Loop, r Reload) error {
 	s.agg.SetHardLimits(hardLimitsOf(r.Curves))
+	s.recordHardLimits(r.Curves)
 	if r.DryRun != s.dryRun.Load() {
 		if err := s.switchMode(ctx, r.DryRun); err != nil {
 			return err

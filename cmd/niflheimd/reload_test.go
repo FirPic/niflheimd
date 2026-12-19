@@ -24,7 +24,6 @@ startup:
   stabilization_delay_seconds: 30
 failsafe:
   watchdog_timeout_seconds: 15
-  ipmi_watchdog_timeout_seconds: 30
 ipmi:
   min_command_interval_ms: 250
 sensors:
@@ -41,8 +40,6 @@ curves:
     steps:
       40: %d
       70: 60
-control_socket:
-  path: "/run/niflheimd/control.sock"
 `, tick, extra, step)
 }
 
@@ -117,7 +114,7 @@ func startWatcher(t *testing.T, path string, current *config.Config) (chan os.Si
 	hup := make(chan os.Signal, 4)
 	out := make(chan daemon.Reload, 1)
 	bus := fakeBus{interval: make(chan time.Duration, 8)}
-	go watchReloads(ctx, hup, path, current, bus, out)
+	go watchReloads(ctx, hup, path, current, bus, out, nil)
 	return hup, out, bus
 }
 

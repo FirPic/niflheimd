@@ -13,28 +13,9 @@ func SetLevel(level string) {
 	levelVar.Set(parsed)
 }
 
-// InitLogger initializes the global structured logger.
-func InitLogger(levelStr string, logFile string) (*slog.Logger, error) {
+// InitLogger installs the global structured logger. It writes to stdout, which
+// journald collects.
+func InitLogger(levelStr string) {
 	SetLevel(levelStr)
-	opts := &slog.HandlerOptions{
-		Level: &levelVar,
-	}
-
-	var handler slog.Handler
-	if logFile != "" {
-		file, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0640)
-		if err != nil {
-			return nil, err
-		}
-		// If a file is specified, we might prefer JSON or plain text. Let's use JSON for files.
-		handler = slog.NewJSONHandler(file, opts)
-	} else {
-		// Default to stdout (journald will pick this up)
-		handler = slog.NewTextHandler(os.Stdout, opts)
-	}
-
-	logger := slog.New(handler)
-	slog.SetDefault(logger)
-
-	return logger, nil
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: &levelVar})))
 }

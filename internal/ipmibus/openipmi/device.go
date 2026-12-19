@@ -26,6 +26,8 @@ const (
 type Device struct {
 	f     *os.File
 	msgid atomic.Int64
+	// ioctlFn replaces the real ioctl (tests only).
+	ioctlFn func(request uintptr, arg unsafe.Pointer) error
 }
 
 // Open opens the OpenIPMI device at path, typically /dev/ipmi0.
@@ -141,6 +143,9 @@ func (d *Device) waitReadable(ctx context.Context) error {
 }
 
 func (d *Device) ioctl(request uintptr, arg unsafe.Pointer) error {
+	if d.ioctlFn != nil {
+		return d.ioctlFn(request, arg)
+	}
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, d.f.Fd(), request, uintptr(arg))
 	if errno != 0 {
 		return errno

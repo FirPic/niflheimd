@@ -32,7 +32,7 @@ BMC.
 ## Features
 
 - **Local IPMI only.** Talks to `/dev/ipmi0` directly. No `ipmitool`, no
-  vendor utility, no network access.
+  vendor utility, no network access unless you enable the metrics endpoint.
 - **Several temperature sources.** CPU and board sensors through hwmon,
   disks through the kernel's `drivetemp` module, chassis exhaust through an
   IPMI sensor.
@@ -91,7 +91,12 @@ BMC's own thermal protection is the last resort.
 
 ATA disk temperatures come from the kernel's `drivetemp` module (`modprobe
 drivetemp`); SAS disk temperatures are read from the disk itself with the SCSI
-LOG SENSE temperature page (the service runs in the `disk` group for this). Each disk is detected automatically, or you can declare its type
+LOG SENSE temperature page. That needs read access to the raw disks, which the
+unit does not grant by default: `niflheimd install` adds a drop-in
+(`niflheimd.service.d/sas-disks.conf`: `SupplementaryGroups=disk`,
+`DeviceAllow=block-sd r`) only when it finds a SAS disk, and removes it when none
+is left. Run it again after adding a SAS disk. Each
+disk is detected automatically, or you can declare its type
 under `sensors.local_disks.devices`. To avoid waking sleeping disks, the daemon
 reads a disk's temperature only while the disk is in use (judged from the
 kernel's I/O counters, which never touch the disk) and keeps the last value
@@ -126,6 +131,9 @@ Other commands:
 | `niflheimd` / `niflheimd run` | Run the daemon (`-config` selects the file) |
 | `niflheimd restore` | Hand fan control back to the BMC; run by systemd after the service stops. Takes `ipmi.vendor` from the configuration (`-config`, `-vendor`). It writes to the BMC even when `dry_run` is set: asking for automatic mode is harmless |
 | `niflheimd install -dry-run` | Show what `install` would do without doing it |
+| `niflheimd update` | Check whether a newer release exists (changes nothing) |
+| `niflheimd upgrade` | Download the latest release, verify it, install it and restart the service (`sudo`; only for the binary installed by `niflheimd install`) |
+| `niflheimd rollback` | Go back to the binary the last `upgrade` replaced (`upgrade` does it by itself if the install fails or the service does not stay up) |
 | `niflheimd uninstall` | Remove the unit, rule and binary; keeps the configuration and the user |
 | `niflheimd version` | Print the version |
 
@@ -156,6 +164,53 @@ curves:
       55: 30
       70: 60
 ```
+
+### Metrics
+
+Set `metrics.listen` (for example `127.0.0.1:9877`) to serve Prometheus metrics
+on `/metrics`; it is off by default and needs a restart to change. Hardware
+temperatures that `node_exporter` already exposes are not duplicated.
+
+Hardening: only `GET` and `HEAD` on `/metrics`, with request timeouts and a
+header size cap. The unit allows loopback traffic only. An address other than
+loopback is refused at startup unless TLS is on (`tls_cert_file` and
+`tls_key_file`) and scrapers prove who they are with `metrics.token_file` or
+`tls_client_ca_file`. With a token, scrapers must send
+`Authorization: Bearer <token>` (Prometheus: `authorization.credentials_file`).
+The file must be `chmod 640`, hold 16 characters or more, and live outside `/home`.
+Exposing it on a VLAN also means adding that network to `IPAddressAllow` in a
+drop-in (`sudo systemctl edit niflheimd`): `niflheimd install` rewrites the unit
+itself, so a change made there is lost on upgrade.
+
+TLS (Go standard library, TLS 1.2 minimum) is on once `tls_cert_file` and
+`tls_key_file` are set; the key must not be readable by others. Adding
+`tls_client_ca_file` makes scrapers present a certificate signed by that CA
+(mutual TLS), which replaces the token as the proof of identity. Certificates
+are read at startup: renewing one needs a restart.
+
+```yaml
+metrics:
+  listen: "10.20.0.5:9877"
+  token_file: "/etc/niflheimd/metrics.token"   # or tls_client_ca_file
+  tls_cert_file: "/etc/niflheimd/metrics.crt"
+  tls_key_file: "/etc/niflheimd/metrics.key"
+```
+
+Prometheus side: `scheme: https`, `tls_config.ca_file`, and for mutual TLS
+`cert_file` and `key_file`.
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `niflheimd_sensor_temperature_celsius` | `sensor`, `curve` | Moving average that drives the curves |
+| `niflheimd_sensor_last_reading_timestamp_seconds` | `sensor` | Unix time of the last reading |
+| `niflheimd_sensor_poll_errors_total` | `sensor` | Failed polls |
+| `niflheimd_curve_pwm_percent` | `curve` | Speed each curve asks for, before arbitration |
+| `niflheimd_curve_hard_limit_celsius` | `curve` | Emergency threshold |
+| `niflheimd_fan_pwm_percent` | | Arbitrated speed (computed only, in dry-run) |
+| `niflheimd_dry_run` | | 1 when fans are not driven |
+| `niflheimd_config_reloads_total` | `result` | SIGHUP reloads, `ok` or `error` |
+| `niflheimd_build_info` | `version` | Always 1 |
+| `niflheimd_start_time_seconds` | | Process start; a jump means a restart |
 
 ## Building
 

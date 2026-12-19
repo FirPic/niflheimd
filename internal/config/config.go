@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"sort"
 
@@ -20,20 +21,69 @@ const (
 )
 
 type Config struct {
-	System        SystemConfig        `yaml:"system"`
-	Startup       StartupConfig       `yaml:"startup"`
-	Failsafe      FailsafeConfig      `yaml:"failsafe"`
-	IPMI          IPMIConfig          `yaml:"ipmi"`
-	Sensors       SensorsConfig       `yaml:"sensors"`
-	Curves        CurvesConfig        `yaml:"curves"`
-	ControlSocket ControlSocketConfig `yaml:"control_socket"`
+	System   SystemConfig   `yaml:"system"`
+	Startup  StartupConfig  `yaml:"startup"`
+	Failsafe FailsafeConfig `yaml:"failsafe"`
+	IPMI     IPMIConfig     `yaml:"ipmi"`
+	Sensors  SensorsConfig  `yaml:"sensors"`
+	Curves   CurvesConfig   `yaml:"curves"`
+	Metrics  MetricsConfig  `yaml:"metrics"`
+}
+
+// MetricsConfig enables the Prometheus endpoint; an empty Listen disables it.
+type MetricsConfig struct {
+	Listen string `yaml:"listen"` // host:port, for example 127.0.0.1:9877
+	// TokenFile holds the bearer token scrapers must send.
+	TokenFile string `yaml:"token_file"`
+	// TLSCertFile and TLSKeyFile turn on HTTPS; TLSClientCAFile also requires
+	// scrapers to present a certificate signed by that CA (mutual TLS).
+	TLSCertFile     string `yaml:"tls_cert_file"`
+	TLSKeyFile      string `yaml:"tls_key_file"`
+	TLSClientCAFile string `yaml:"tls_client_ca_file"`
+}
+
+func (m MetricsConfig) validate() error {
+	if m.Listen == "" {
+		if m != (MetricsConfig{}) {
+			return fmt.Errorf("metrics: settings are present but metrics.listen is empty")
+		}
+		return nil
+	}
+	if _, port, err := net.SplitHostPort(m.Listen); err != nil || port == "" {
+		return fmt.Errorf("metrics.listen %q must be host:port", m.Listen)
+	}
+	if (m.TLSCertFile == "") != (m.TLSKeyFile == "") {
+		return fmt.Errorf("metrics.tls_cert_file and metrics.tls_key_file go together")
+	}
+	if m.TLSClientCAFile != "" && m.TLSCertFile == "" {
+		return fmt.Errorf("metrics.tls_client_ca_file needs metrics.tls_cert_file")
+	}
+	// Beyond loopback the traffic must be encrypted and a scraper must prove who
+	// it is: by token or by certificate.
+	if !isLoopback(m.Listen) {
+		if m.TLSCertFile == "" {
+			return fmt.Errorf("metrics.listen %q is not a loopback address: metrics.tls_cert_file and metrics.tls_key_file are required", m.Listen)
+		}
+		if m.TokenFile == "" && m.TLSClientCAFile == "" {
+			return fmt.Errorf("metrics.listen %q is not a loopback address: metrics.token_file or metrics.tls_client_ca_file is required", m.Listen)
+		}
+	}
+	return nil
+}
+
+func isLoopback(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 type SystemConfig struct {
 	TickIntervalSeconds  int    `yaml:"tick_interval_seconds"`
 	HysteresisPWMPercent int    `yaml:"hysteresis_pwm_percent"`
 	LogLevel             string `yaml:"log_level"`
-	LogFile              string `yaml:"log_file"`
 	DryRun               bool   `yaml:"dry_run"`
 }
 
@@ -42,8 +92,7 @@ type StartupConfig struct {
 }
 
 type FailsafeConfig struct {
-	WatchdogTimeoutSeconds     int `yaml:"watchdog_timeout_seconds"`
-	IPMIWatchdogTimeoutSeconds int `yaml:"ipmi_watchdog_timeout_seconds"`
+	WatchdogTimeoutSeconds int `yaml:"watchdog_timeout_seconds"`
 }
 
 type IPMIConfig struct {
@@ -97,10 +146,6 @@ type CurvesConfig map[string]CurveDef
 type CurveDef struct {
 	HardLimitCelsius int         `yaml:"hard_limit_celsius"`
 	Steps            map[int]int `yaml:"steps"`
-}
-
-type ControlSocketConfig struct {
-	Path string `yaml:"path"`
 }
 
 // Load reads and parses the YAML configuration file.
@@ -159,19 +204,19 @@ func (c *Config) Validate() error {
 	if _, ok := logger.ParseLevel(c.System.LogLevel); !ok {
 		return fmt.Errorf("system.log_level %q is unknown (debug, info, warn or error)", c.System.LogLevel)
 	}
+	if err := c.Metrics.validate(); err != nil {
+		return err
+	}
 	if err := validateCurves(c.Curves); err != nil {
 		return err
 	}
-	if err := validateHwmonSensors(c.Sensors.Hwmon, c.Curves); err != nil {
+	if err := validateHwmonSensors(c.Sensors.Hwmon); err != nil {
 		return err
 	}
-	if err := validateLocalDisks(c.Sensors.LocalDisks, c.Curves); err != nil {
+	if err := validateLocalDisks(c.Sensors.LocalDisks); err != nil {
 		return err
 	}
-	if err := validateChassisExhaust(c.Sensors.ChassisExhaust, c.Curves); err != nil {
-		return err
-	}
-	if err := validatePollIntervals(c.Sensors, c.Failsafe.WatchdogTimeoutSeconds); err != nil {
+	if err := validateSensorEntries(c.Sensors, c.Curves, c.Failsafe.WatchdogTimeoutSeconds); err != nil {
 		return err
 	}
 	if err := validateUniqueSensorNames(c.Sensors.Hwmon); err != nil {
@@ -250,46 +295,27 @@ func checkMonotonicSteps(name string, temps []int, steps map[int]int) error {
 	return nil
 }
 
-func validateHwmonSensors(sensors []HwmonSensorConfig, curves CurvesConfig) error {
+func validateHwmonSensors(sensors []HwmonSensorConfig) error {
 	for _, h := range sensors {
-		if err := validateHwmonSensor(h, curves); err != nil {
-			return err
+		if h.Name == "" {
+			return fmt.Errorf("sensors.hwmon: entry with empty name")
+		}
+		if h.ExpectedChips < 0 {
+			return fmt.Errorf("sensors.hwmon[%s].expected_chips cannot be negative", h.Name)
+		}
+		if h.MovingAverageWindow <= 0 {
+			return fmt.Errorf("sensors.hwmon[%s].moving_average_window must be > 0", h.Name)
 		}
 	}
 	return nil
 }
 
-func validateHwmonSensor(h HwmonSensorConfig, curves CurvesConfig) error {
-	if h.Name == "" {
-		return fmt.Errorf("sensors.hwmon: entry with empty name")
-	}
-	if h.ExpectedChips < 0 {
-		return fmt.Errorf("sensors.hwmon[%s].expected_chips cannot be negative", h.Name)
-	}
-	if h.PollSeconds <= 0 {
-		return fmt.Errorf("sensors.hwmon[%s].poll_seconds must be > 0", h.Name)
-	}
-	if h.MovingAverageWindow <= 0 {
-		return fmt.Errorf("sensors.hwmon[%s].moving_average_window must be > 0", h.Name)
-	}
-	if _, ok := curves[h.Curve]; !ok {
-		return fmt.Errorf("sensors.hwmon[%s].curve %q not defined in curves", h.Name, h.Curve)
-	}
-	return nil
-}
-
-func validateLocalDisks(disks LocalDisksSensorConfig, curves CurvesConfig) error {
+func validateLocalDisks(disks LocalDisksSensorConfig) error {
 	if !disks.Enabled() {
 		return nil
 	}
 	if disks.IdleAfterSeconds < 0 {
 		return fmt.Errorf("sensors.local_disks.idle_after_seconds cannot be negative")
-	}
-	if disks.PollSeconds <= 0 {
-		return fmt.Errorf("sensors.local_disks.poll_seconds must be > 0")
-	}
-	if _, ok := curves[disks.Curve]; !ok {
-		return fmt.Errorf("sensors.local_disks.curve %q not defined in curves", disks.Curve)
 	}
 	for _, d := range disks.Devices {
 		if err := validateDiskDevice(d); err != nil {
@@ -311,19 +337,6 @@ func validateDiskDevice(d DiskDeviceConfig) error {
 	}
 }
 
-func validateChassisExhaust(exhaust ChassisExhaustSensorConfig, curves CurvesConfig) error {
-	if exhaust.SensorName == "" {
-		return nil
-	}
-	if exhaust.PollSeconds <= 0 {
-		return fmt.Errorf("sensors.chassis_exhaust.poll_seconds must be > 0")
-	}
-	if _, ok := curves[exhaust.Curve]; !ok {
-		return fmt.Errorf("sensors.chassis_exhaust.curve %q not defined in curves", exhaust.Curve)
-	}
-	return nil
-}
-
 // VendorOverride returns ipmi.vendor from the file at path, or "" when it
 // cannot be read or parsed. It validates nothing else: the restore path must
 // work even when the rest of the configuration is broken.
@@ -338,19 +351,6 @@ func VendorOverride(path string) string {
 	// A type error elsewhere still leaves the vendor decoded.
 	_ = yaml.Unmarshal(data, &cfg)
 	return cfg.IPMI.Vendor
-}
-
-// Deprecated lists the keys present in the file that nothing uses. They are
-// still accepted so that an installed configuration keeps loading.
-func (c *Config) Deprecated() []string {
-	var keys []string
-	if c.Failsafe.IPMIWatchdogTimeoutSeconds != 0 {
-		keys = append(keys, "failsafe.ipmi_watchdog_timeout_seconds")
-	}
-	if c.ControlSocket.Path != "" {
-		keys = append(keys, "control_socket")
-	}
-	return keys
 }
 
 // sensorEntry is what one configured sensor section asks for.
@@ -374,10 +374,17 @@ func (s SensorsConfig) entries() []sensorEntry {
 	return out
 }
 
-// validatePollIntervals rejects a sensor polled too rarely for the watchdog,
-// which would be declared dead between two polls.
-func validatePollIntervals(s SensorsConfig, watchdogSeconds int) error {
+// validateSensorEntries checks what every sensor section shares: a poll interval
+// above zero, a defined curve, and a poll rate the watchdog can live with (a
+// sensor polled too rarely would be declared dead between two polls).
+func validateSensorEntries(s SensorsConfig, curves CurvesConfig, watchdogSeconds int) error {
 	for _, e := range s.entries() {
+		if e.pollSeconds <= 0 {
+			return fmt.Errorf("%s.poll_seconds must be > 0", e.key)
+		}
+		if _, ok := curves[e.curve]; !ok {
+			return fmt.Errorf("%s.curve %q not defined in curves", e.key, e.curve)
+		}
 		if e.pollSeconds >= watchdogSeconds {
 			return fmt.Errorf("%s.poll_seconds (%d) must be less than failsafe.watchdog_timeout_seconds (%d)", e.key, e.pollSeconds, watchdogSeconds)
 		}

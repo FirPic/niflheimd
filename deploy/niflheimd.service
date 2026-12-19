@@ -18,8 +18,9 @@ ExecStopPost=/usr/local/bin/niflheimd restore
 WatchdogSec=30
 User=niflheim
 Group=niflheim
-# The disks are root:disk: SAS temperatures are read with SCSI LOG SENSE.
-SupplementaryGroups=disk
+# SAS disk temperatures need read access to the raw disks (SCSI LOG SENSE), which
+# this unit does not grant: "niflheimd install" adds the sas-disks.conf drop-in
+# (SupplementaryGroups=disk, DeviceAllow=block-sd r) only when a SAS disk is present.
 Restart=always
 RestartSec=5
 
@@ -32,9 +33,14 @@ PrivateTmp=yes
 DevicePolicy=closed
 # By device class: a path would be skipped if the node appeared after the start.
 DeviceAllow=char-ipmidev rw
-# SAS disk temperatures are read with SCSI LOG SENSE on the block device.
-DeviceAllow=block-sd r
 ProtectKernelTunables=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+# A core dump would hold the metrics token and TLS key.
+LimitCORE=0
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
@@ -43,14 +49,13 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
-RestrictAddressFamilies=AF_UNIX
+# AF_INET/AF_INET6 are for the optional metrics endpoint (metrics.listen), loopback only.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 IPAddressDeny=any
+IPAddressAllow=localhost
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 UMask=0077
-# The only writable places: the lock, and log_file when set.
-LogsDirectory=niflheimd
-
 # Runtime directory for the lock file (/run/niflheimd)
 RuntimeDirectory=niflheimd
 RuntimeDirectoryMode=0750

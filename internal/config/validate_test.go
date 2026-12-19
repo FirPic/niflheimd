@@ -11,8 +11,7 @@ func validConfig() Config {
 		},
 		Startup: StartupConfig{StabilizationDelaySeconds: 30},
 		Failsafe: FailsafeConfig{
-			WatchdogTimeoutSeconds:     15,
-			IPMIWatchdogTimeoutSeconds: 30,
+			WatchdogTimeoutSeconds: 15,
 		},
 		IPMI: IPMIConfig{MinCommandIntervalMS: 250},
 		Sensors: SensorsConfig{
@@ -35,7 +34,6 @@ func validConfig() Config {
 			"disk":    {HardLimitCelsius: 55, Steps: map[int]int{35: 20, 45: 50}},
 			"exhaust": {HardLimitCelsius: 60, Steps: map[int]int{30: 20, 50: 60}},
 		},
-		ControlSocket: ControlSocketConfig{Path: "/run/niflheimd/control.sock"},
 	}
 }
 
@@ -206,6 +204,40 @@ func TestValidate_TimingsMustBeConsistent(t *testing.T) {
 		edit(&cfg)
 		if err := cfg.Validate(); err == nil {
 			t.Errorf("%s: expected an error, got nil", name)
+		}
+	}
+}
+
+func TestValidate_Metrics(t *testing.T) {
+	const tok, crt, key, ca = "/t", "/c", "/k", "/ca"
+	for _, c := range []struct {
+		name string
+		m    MetricsConfig
+		ok   bool
+	}{
+		{"off", MetricsConfig{}, true},
+		{"loopback", MetricsConfig{Listen: "127.0.0.1:9877"}, true},
+		{"localhost", MetricsConfig{Listen: "localhost:9877"}, true},
+		{"ipv6 loopback", MetricsConfig{Listen: "[::1]:9877"}, true},
+		{"loopback with token", MetricsConfig{Listen: "127.0.0.1:9877", TokenFile: tok}, true},
+		{"vlan, token without tls", MetricsConfig{Listen: "10.20.0.5:9877", TokenFile: tok}, false},
+		{"vlan, no auth", MetricsConfig{Listen: "10.20.0.5:9877"}, false},
+		{"vlan, tls only", MetricsConfig{Listen: "10.20.0.5:9877", TLSCertFile: crt, TLSKeyFile: key}, false},
+		{"vlan, tls and token", MetricsConfig{Listen: "10.20.0.5:9877", TLSCertFile: crt, TLSKeyFile: key, TokenFile: tok}, true},
+		{"vlan, mtls", MetricsConfig{Listen: "10.20.0.5:9877", TLSCertFile: crt, TLSKeyFile: key, TLSClientCAFile: ca}, true},
+		{"all interfaces, no auth", MetricsConfig{Listen: ":9877"}, false},
+		{"no port", MetricsConfig{Listen: "localhost"}, false},
+		{"bare port", MetricsConfig{Listen: "9877"}, false},
+		{"cert without key", MetricsConfig{Listen: "127.0.0.1:9877", TLSCertFile: crt}, false},
+		{"key without cert", MetricsConfig{Listen: "127.0.0.1:9877", TLSKeyFile: key}, false},
+		{"client ca without tls", MetricsConfig{Listen: "127.0.0.1:9877", TLSClientCAFile: ca}, false},
+		{"token, no listen", MetricsConfig{TokenFile: tok}, false},
+		{"tls, no listen", MetricsConfig{TLSCertFile: crt, TLSKeyFile: key}, false},
+	} {
+		cfg := validConfig()
+		cfg.Metrics = c.m
+		if err := cfg.Validate(); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok=%v", c.name, err, c.ok)
 		}
 	}
 }

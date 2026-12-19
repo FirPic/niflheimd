@@ -22,3 +22,8 @@ var Modules []byte
 //
 //go:embed config.yaml.example
 var ExampleConfig []byte
+
+// SASDisksDropIn lets the service read SAS disks; install adds it only when one is present.
+//
+//go:embed sas-disks.conf
+var SASDisksDropIn []byte

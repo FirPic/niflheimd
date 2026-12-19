@@ -6,6 +6,7 @@ const (
 	ServiceUser  = "niflheim"
 	UnitName     = "niflheimd.service"
 	UdevRuleName = "99-niflheim-ipmi.rules"
+	DropInName   = "sas-disks.conf"
 	ModulesName  = "niflheimd.conf"
 	BinaryPath   = "/usr/local/bin/niflheimd"
 	ConfigDir    = "/etc/niflheimd"
