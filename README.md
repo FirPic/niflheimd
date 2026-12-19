@@ -143,7 +143,7 @@ Pre-built binaries, checksums and build provenance are attached to each
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify niflheimd-linux-amd64 --repo FirPic/niflheimd
+gh attestation verify niflheimd-linux-amd64 --repo FirPic/niflheimd   # public repository only
 ```
 
 The binary installs itself: it creates the `niflheim` system user, the udev
