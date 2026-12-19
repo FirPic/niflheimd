@@ -1,6 +1,7 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -11,17 +12,42 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
 )
 
 var asset = "niflheimd-linux-" + runtime.GOARCH
 
-// release serves one release v1.2.3 containing binary.
-type release struct{ binary, sums []byte }
+// release serves one signed release v1.2.3 containing binary.
+type release struct {
+	binary, sums, sig []byte
+	key               *openpgp.Entity
+}
+
+func newKey(t *testing.T) *openpgp.Entity {
+	t.Helper()
+	e, err := openpgp.NewEntity("release", "", "release@example.test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func sign(t *testing.T, e *openpgp.Entity, msg []byte) []byte {
+	t.Helper()
+	var sig bytes.Buffer
+	if err := openpgp.ArmoredDetachSign(&sig, e, bytes.NewReader(msg), nil); err != nil {
+		t.Fatal(err)
+	}
+	return sig.Bytes()
+}
 
 func newRelease(t *testing.T, binary string) release {
 	t.Helper()
+	key := newKey(t)
 	sum := sha256.Sum256([]byte(binary))
-	return release{[]byte(binary), []byte(fmt.Sprintf("%x  %s\n", sum, asset))}
+	sums := []byte(fmt.Sprintf("%x  %s\n", sum, asset))
+	return release{[]byte(binary), sums, sign(t, key, sums), key}
 }
 
 func (r release) updater(t *testing.T) Updater {
@@ -32,6 +58,8 @@ func (r release) updater(t *testing.T) Updater {
 			fmt.Fprint(w, `{"tag_name":"v1.2.3"}`)
 		case strings.HasSuffix(req.URL.Path, "/SHA256SUMS"):
 			w.Write(r.sums)
+		case strings.HasSuffix(req.URL.Path, "/SHA256SUMS.asc"):
+			w.Write(r.sig)
 		case strings.HasSuffix(req.URL.Path, "/"+asset):
 			w.Write(r.binary)
 		default:
@@ -39,7 +67,7 @@ func (r release) updater(t *testing.T) Updater {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return Updater{Client: srv.Client(), API: srv.URL + "/releases", Download: srv.URL + "/dl"}
+	return Updater{Client: srv.Client(), API: srv.URL + "/releases", Download: srv.URL + "/dl", Keys: openpgp.EntityList{r.key}}
 }
 
 func TestLatest(t *testing.T) {
@@ -66,10 +94,13 @@ func TestFetch_Valid(t *testing.T) {
 
 func TestFetch_Rejects(t *testing.T) {
 	good := newRelease(t, "new binary")
+	other := newRelease(t, "new binary")
 	tests := map[string]func(r *release){
-		"malformed sums":   func(r *release) { r.sums = []byte(strings.Replace(string(r.sums), "  ", " 0 ", 1)) },
-		"tampered binary":  func(r *release) { r.binary = []byte("evil") },
-		"asset not listed": func(r *release) { r.sums = []byte("00  other\n") },
+		"signed by another key": func(r *release) { r.sig = sign(t, other.key, r.sums) },
+		"tampered sums":         func(r *release) { r.sums = []byte(strings.Replace(string(r.sums), "  ", " 0 ", 1)) },
+		"tampered binary":       func(r *release) { r.binary = []byte("evil") },
+		"missing signature":     func(r *release) { r.sig = nil },
+		"asset not listed":      func(r *release) { r.sums = []byte("00  other\n"); r.sig = sign(t, r.key, r.sums) },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -119,5 +150,13 @@ func TestNewer(t *testing.T) {
 		if got != tc.want || (err != nil) != tc.wantErr {
 			t.Errorf("Newer(%q, %q) = %v, %v", tc.tag, tc.cur, got, err)
 		}
+	}
+}
+
+func TestNew_NoKeyRefuses(t *testing.T) {
+	u := newRelease(t, "x").updater(t)
+	u.Keys = New().Keys
+	if _, err := u.Fetch(context.Background(), "v1.2.3", t.TempDir()); err == nil {
+		t.Error("Fetch accepted a release with no key compiled in")
 	}
 }

@@ -1,15 +1,16 @@
-// Package update finds the latest release and downloads it, checking the binary
-// against the release's SHA256SUMS before anything is run.
+// Package update finds the latest release and downloads it, checking that it
+// was published by the project before anything is run.
 //
-// shortcut: SHA256SUMS comes from the same host as the binary, so this catches
-// corruption and a swapped asset, not a compromised release or account; sign
-// SHA256SUMS (GPG or Ed25519, key compiled in) before relying on it for that.
+// The release carries SHA256SUMS and SHA256SUMS.asc, an armored detached GPG
+// signature of it made by the release workflow. The public key is compiled
+// in (release-key.asc), so a hijacked download host cannot get a binary accepted.
 package update
 
 import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,7 +23,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
 )
+
+// releaseKey is the project's armored public key; it is empty until one is set.
+//
+//go:embed release-key.asc
+var releaseKey string
 
 const (
 	maxBinary = 64 << 20
@@ -34,14 +42,17 @@ type Updater struct {
 	Client *http.Client
 	// API serves GET /releases/latest; Download serves /<tag>/<asset>.
 	API, Download string
+	Keys          openpgp.EntityList
 }
 
 // New returns an Updater for the project's GitHub releases.
 func New() Updater {
+	keys, _ := openpgp.ReadArmoredKeyRing(strings.NewReader(releaseKey))
 	return Updater{
 		Client:   &http.Client{Timeout: 2 * time.Minute},
 		API:      "https://api.github.com/repos/FirPic/niflheimd/releases",
 		Download: "https://github.com/FirPic/niflheimd/releases/download",
+		Keys:     keys,
 	}
 }
 
@@ -64,7 +75,7 @@ func (u Updater) Latest(ctx context.Context) (string, error) {
 }
 
 // Fetch downloads the binary of release tag into dir and returns its path. It
-// fails unless the binary matches the checksum listed for it.
+// fails unless the checksums are signed by the project and match the binary.
 func (u Updater) Fetch(ctx context.Context, tag, dir string) (string, error) {
 	if _, err := parse(tag); err != nil {
 		return "", err
@@ -73,6 +84,16 @@ func (u Updater) Fetch(ctx context.Context, tag, dir string) (string, error) {
 	sums, err := u.get(ctx, u.url(tag, "SHA256SUMS"), maxSmall)
 	if err != nil {
 		return "", err
+	}
+	sig, err := u.get(ctx, u.url(tag, "SHA256SUMS.asc"), maxSmall)
+	if err != nil {
+		return "", err
+	}
+	if len(u.Keys) == 0 {
+		return "", errors.New("no release signing key is compiled in: cannot verify a release")
+	}
+	if _, err := openpgp.CheckArmoredDetachedSignature(u.Keys, bytes.NewReader(sums), bytes.NewReader(sig), nil); err != nil {
+		return "", fmt.Errorf("SHA256SUMS signature is invalid, refusing this release: %w", err)
 	}
 	want, err := checksum(sums, asset)
 	if err != nil {
@@ -83,7 +104,7 @@ func (u Updater) Fetch(ctx context.Context, tag, dir string) (string, error) {
 		return "", err
 	}
 	if got := sha256.Sum256(bin); hex.EncodeToString(got[:]) != want {
-		return "", fmt.Errorf("%s does not match its checksum in SHA256SUMS", asset)
+		return "", fmt.Errorf("%s does not match its signed checksum", asset)
 	}
 	path := filepath.Join(dir, "niflheimd")
 	return path, os.WriteFile(path, bin, 0o700)

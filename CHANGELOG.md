@@ -8,9 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- `niflheimd update` and `niflheimd upgrade`. `upgrade` checks the downloaded
-  binary against the release's `SHA256SUMS` and its reported version before
-  running anything. The checksums are not signed yet.
+- `niflheimd update` and `niflheimd upgrade`. Releases ship `SHA256SUMS.asc`, a
+  detached GPG signature of `SHA256SUMS`; `upgrade` checks it against the key
+  embedded in the binary, then the binary's checksum and version, before
+  running anything.
   A failed install or a service that does not stay up rolls back to the previous
   binary (kept as `niflheimd.prev`); `niflheimd rollback` does it by hand.
 - Optional Prometheus endpoint (`metrics.listen`): sensor temperatures, fan and
